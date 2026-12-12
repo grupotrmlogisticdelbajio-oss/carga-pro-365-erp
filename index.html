@@ -415,6 +415,7 @@
       <button class="nav-btn" data-vista="clientes">Clientes</button>
       <button class="nav-btn" data-vista="mantenimiento">Mantenimiento</button>
       <button class="nav-btn" data-vista="cartaporte">Carta Porte 3.1 / CFDI</button>
+      <button class="nav-btn" data-vista="rastreo">Rastreo Espejo</button>
       <button class="nav-btn" data-vista="facturacion">Facturación y Cobranza</button>
       <button class="nav-btn" data-vista="configuracion">Configuración y Plan</button>
     </aside>
@@ -741,11 +742,39 @@
         mostrarErrorLogin("No se pudo conectar con Supabase: " + (err?.message || "error de red"));
       }
     });
-function entrarAlPanel() {
+function esPlanPro() {
+      const plan = String(empresaActual?.plan || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+      return plan.includes("pro");
+    }
+
+    const MODULOS_PRO = new Set(["cotizador", "cartaporte", "rastreo"]);
+
+    function aplicarPermisosMenuPorPlan() {
+      const esPro = esPlanPro();
+      document.querySelectorAll(".nav-btn").forEach((btn) => {
+        const vista = btn.dataset.vista;
+        const baseLabel = btn.dataset.label || btn.textContent.replace(/^🔒\s*/, "").trim();
+        btn.dataset.label = baseLabel;
+        if (MODULOS_PRO.has(vista) && !esPro) {
+          btn.textContent = `🔒 ${baseLabel}`;
+          btn.style.opacity = "0.65";
+        } else {
+          btn.textContent = baseLabel;
+          btn.style.opacity = "1";
+        }
+      });
+    }
+
+    function entrarAlPanel() {
       loginView.style.display = "none";
       appShell.style.display = "block";
       document.getElementById("empresaSub").textContent =
         `${empresaActual.nombre || "Empresa"} · ${empresaActual.plan || "Plan"}`;
+      aplicarPermisosMenuPorPlan();
       navegar("dashboard");
     }
 
@@ -763,12 +792,27 @@ function entrarAlPanel() {
       });
     });
 
-    async function navegar(vista) {
-      vistaActual = vista;
-      document.querySelectorAll(".nav-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.vista === vista);
-      });
+    function renderBloqueoPlanPro(nombreModulo) {
+      const planTexto = empresaActual?.plan || "Económico";
+      mainContent.innerHTML = `
+        <div class="card">
+          <div class="section-header">
+            <h3>🔒 Módulo exclusivo del Plan Pro: ${nombreModulo}</h3>
+            <span class="pill pill-warn">Plan actual: ${planTexto}</span>
+          </div>
+          <p style="color: var(--muted); margin-bottom: 14px; line-height: 1.5;">
+            Tu cuenta está activa con <strong>${planTexto}</strong>. Los módulos de <strong>Cotizador de Fletes</strong>,
+            <strong>Carta Porte 3.1 / CFDI</strong> y <strong>Rastreo Espejo</strong> están disponibles únicamente en el <strong>Plan Pro</strong>.
+          </p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" onclick="navegar('dashboard')">Volver al Panel Principal</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="navegar('configuracion')">Ver detalles de mi plan</button>
+          </div>
+        </div>
+      `;
+    }
 
+    async function navegar(vista) {
       const titulos = {
         dashboard: "Panel Principal",
         cotizador: "Cotizador de Fletes",
@@ -777,9 +821,25 @@ function entrarAlPanel() {
         clientes: "Clientes",
         mantenimiento: "Mantenimiento",
         cartaporte: "Carta Porte 3.1 y CFDI",
+        rastreo: "Rastreo Espejo",
         facturacion: "Facturación y Cobranza",
         configuracion: "Configuración y Plan"
       };
+
+      if (MODULOS_PRO.has(vista) && !esPlanPro()) {
+        vistaActual = vista;
+        document.querySelectorAll(".nav-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.vista === vista);
+        });
+        viewTitle.textContent = titulos[vista] || "Carga-Pro 365 ERP";
+        renderBloqueoPlanPro(titulos[vista] || vista);
+        return;
+      }
+
+      vistaActual = vista;
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.vista === vista);
+      });
 
       viewTitle.textContent = titulos[vista] || "Carga-Pro 365 ERP";
       mainContent.innerHTML = `<div class="card">Cargando información...</div>`;
@@ -791,6 +851,7 @@ function entrarAlPanel() {
       else if (vista === "clientes") await renderClientes();
       else if (vista === "mantenimiento") await renderMantenimiento();
       else if (vista === "cartaporte") await renderCartaPorte();
+      else if (vista === "rastreo") await renderRastreoEspejo();
       else if (vista === "facturacion") await renderFacturacion();
       else if (vista === "configuracion") renderConfiguracion();
     }
@@ -1199,7 +1260,7 @@ function entrarAlPanel() {
       actualizarDesgloseVisual();
     }
 
-  async function renderViajes() {
+    async function renderViajes() {
       const empId = empresaActual.id;
       const [viajesRes, clientesRes, unidadesRes] = await Promise.all([
         db.from("viajes").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
@@ -1605,7 +1666,8 @@ function entrarAlPanel() {
         renderClientes();
       });
     }
-async function renderMantenimiento() {
+
+    async function renderMantenimiento() {
       const empId = empresaActual.id;
       const [mantRes, unidadesRes] = await Promise.all([
         db.from("mantenimientos").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
@@ -1708,7 +1770,8 @@ async function renderMantenimiento() {
         renderMantenimiento();
       });
     }
-async function renderCartaPorte() {
+
+    async function renderCartaPorte() {
       const empId = empresaActual.id;
       const { data, error } = await db
         .from("cartas_porte")
@@ -1805,6 +1868,148 @@ async function renderCartaPorte() {
       });
     }
 
+    async function renderRastreoEspejo() {
+      const empId = empresaActual.id;
+      const [rastreoRes, unidadesRes, viajesRes] = await Promise.all([
+        db.from("rastreo_espejo").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
+        db.from("unidades").select("*").eq("empresa_id", empId),
+        db.from("viajes").select("*").eq("empresa_id", empId)
+      ]);
+
+      const rows = rastreoRes.data || [];
+      const unidades = unidadesRes.data || [];
+      const viajes = viajesRes.data || [];
+      const errMsg = rastreoRes.error?.message || "";
+
+      mainContent.innerHTML = `
+        <div class="card">
+          <div class="section-header">
+            <h3>Registrar / Actualizar Rastreo Espejo</h3>
+            <span class="pill pill-ok">Módulo Plan Pro</span>
+          </div>
+          <form id="nuevoRastreoForm">
+            <div class="grid-3">
+              <div class="field">
+                <label>Unidad / Económico</label>
+                <select id="rasUnidad">
+                  <option value="">— Seleccionar unidad —</option>
+                  ${unidades.map((u) => {
+                    const label = u.unidad || u.numero_economico || u.placa || ("Unidad #" + u.id);
+                    return `<option value="${label}">${label}</option>`;
+                  }).join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label>Viaje / Ruta Asociada</label>
+                <select id="rasViaje">
+                  <option value="">— Ruta manual —</option>
+                  ${viajes.map((v) => {
+                    const ruta = `${v.origen || ""} → ${v.destino || ""}`;
+                    return `<option value="${ruta}">${ruta}</option>`;
+                  }).join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label>Estatus de Rastreo</label>
+                <select id="rasEstatus">
+                  <option value="En ruta" selected>En ruta</option>
+                  <option value="Detenido / Carga">Detenido / Carga</option>
+                  <option value="En destino">En destino</option>
+                  <option value="Finalizado">Finalizado</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label>Unidad Manual (si no aparece arriba)</label>
+                <input id="rasUnidadManual" type="text" placeholder="Ej. ECO-02 / Placa" />
+              </div>
+              <div class="field">
+                <label>Ubicación Actual / Referencia</label>
+                <input id="rasUbicacion" type="text" placeholder="Ej. Libramiento Celaya / Qro." required />
+              </div>
+              <div class="field">
+                <label>Enlace Espejo / GPS Compartido (URL)</label>
+                <input id="rasUrl" type="url" placeholder="https://..." />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Notas de Monitoreo</label>
+              <input id="rasNotas" type="text" placeholder="Operador, hora de reporte o custodia" />
+            </div>
+
+            <button type="submit" class="btn">Guardar Rastreo Espejo</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="section-header"><h3>Unidades en Rastreo Espejo</h3></div>
+          ${errMsg ? `<div class="alert-item">Tabla <code>rastreo_espejo</code>: ${errMsg}</div>` : ""}
+          <table>
+            <thead>
+              <tr>
+                <th>Unidad</th>
+                <th>Ruta / Ubicación</th>
+                <th>Estatus</th>
+                <th>Enlace Espejo</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                rows.length
+                  ? rows
+                      .map((r) => {
+                        const link = r.url_espejo || r.enlace_gps || r.url || "";
+                        const rutaUb = [r.ruta, r.ubicacion_actual || r.ubicacion].filter(Boolean).join(" · ");
+                        return `
+                  <tr>
+                    <td>${r.unidad || r.numero_economico || ""}</td>
+                    <td>${rutaUb || ""}</td>
+                    <td><span class="pill">${r.estatus || "En ruta"}</span></td>
+                    <td>${link ? `<a href="${link}" target="_blank" rel="noopener noreferrer" style="color: var(--info);">Abrir enlace</a>` : `<span style="color:var(--muted);">—</span>`}</td>
+                  </tr>
+                `;
+                      })
+                      .join("")
+                  : `<tr><td colspan="4" style="color:var(--muted);">Sin registros de rastreo espejo.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      document.getElementById("nuevoRastreoForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const unidadFinal =
+          document.getElementById("rasUnidadManual").value.trim() ||
+          document.getElementById("rasUnidad").value.trim();
+        if (!unidadFinal) {
+          alert("Selecciona o escribe una unidad.");
+          return;
+        }
+        const urlVal = document.getElementById("rasUrl").value.trim();
+        const payload = {
+          empresa_id: empId,
+          unidad: unidadFinal,
+          ruta: document.getElementById("rasViaje").value.trim() || null,
+          ubicacion_actual: document.getElementById("rasUbicacion").value.trim(),
+          estatus: document.getElementById("rasEstatus").value,
+          notas: document.getElementById("rasNotas").value.trim() || null
+        };
+        if (urlVal) payload.url_espejo = urlVal;
+
+        const { error } = await db.from("rastreo_espejo").insert([payload]);
+        if (error) {
+          alert("Error al guardar rastreo espejo: " + error.message);
+          return;
+        }
+        alert("Rastreo espejo guardado correctamente.");
+        renderRastreoEspejo();
+      });
+    }
+
     async function renderFacturacion() {
       const empId = empresaActual.id;
       const { data, error } = await db
@@ -1891,12 +2096,17 @@ async function renderCartaPorte() {
     }
 
     function renderConfiguracion() {
+      const esPro = esPlanPro();
       mainContent.innerHTML = `
         <div class="card">
-          <div class="section-header"><h3>Configuración y Plan</h3></div>
+          <div class="section-header">
+            <h3>Configuración y Plan</h3>
+            <span class="pill ${esPro ? "pill-ok" : "pill-warn"}">${esPro ? "Plan Pro Activo" : "Plan Económico"}</span>
+          </div>
           <div class="summary-line"><span>Empresa</span><strong>${empresaActual.nombre || ""}</strong></div>
           <div class="summary-line"><span>Usuario</span><strong>${empresaActual.usuario || ""}</strong></div>
-          <div class="summary-line"><span>Plan activo</span><strong>${empresaActual.plan || "Estándar"}</strong></div>
+          <div class="summary-line"><span>Plan activo</span><strong>${empresaActual.plan || "Económico"}</strong></div>
+          <div class="summary-line"><span>Módulos Plan Pro</span><strong>Cotizador de Fletes, Carta Porte 3.1 / CFDI, Rastreo Espejo</strong></div>
           <div class="summary-line"><span>Proyecto Supabase</span><strong>${SUPABASE_URL}</strong></div>
         </div>
       `;
