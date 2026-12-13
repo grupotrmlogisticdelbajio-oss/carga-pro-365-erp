@@ -1661,8 +1661,7 @@
 
       await renderFlota();
     };
-
-    async function renderClientes() {
+async function renderClientes() {
       const empId = empresaActual.id;
       const { data, error } = await db.from("clientes").select("*").eq("empresa_id", empId).order("id", { ascending: false });
       const rows = data || [];
@@ -1715,6 +1714,7 @@
                 <th>RFC</th>
                 <th>CP Fiscal</th>
                 <th>Correo Facturación</th>
+                <th>Acción</th>
               </tr>
             </thead>
             <tbody>
@@ -1728,11 +1728,14 @@
                     <td>${c.rfc || ""}</td>
                     <td>${c.cp_fiscal || ""}</td>
                     <td>${c.correo_facturacion || ""}</td>
+                    <td>
+                      <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarCliente(${c.id})">Borrar</button>
+                    </td>
                   </tr>
                 `
                       )
                       .join("")
-                  : `<tr><td colspan="4" style="color:var(--muted);">Sin clientes registrados.</td></tr>`
+                  : `<tr><td colspan="5" style="color:var(--muted);">Sin clientes registrados.</td></tr>`
               }
             </tbody>
           </table>
@@ -1759,6 +1762,26 @@
         alert("Cliente guardado correctamente.");
         renderClientes();
       });
+    }
+
+    window.eliminarCliente = async function (id) {
+      if (!id) return;
+      if (!confirm("¿Seguro que deseas eliminar este cliente?")) return;
+
+      const { error } = await db
+        .from("clientes")
+        .delete()
+        .eq("id", id)
+        .eq("empresa_id", empresaActual.id);
+
+      if (error) {
+        alert("Error al eliminar cliente: " + error.message);
+        return;
+      }
+
+      await renderClientes();
+    };
+    
     }
 
     async function renderMantenimiento() {
