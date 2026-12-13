@@ -137,6 +137,15 @@
       background: #2e4570;
     }
 
+    .btn-danger {
+      background: var(--danger);
+      color: #ffffff;
+    }
+
+    .btn-danger:hover {
+      background: #dc2626;
+    }
+
     .btn-sm {
       padding: 7px 12px;
       font-size: 13px;
@@ -352,7 +361,10 @@
       .main-area {
         margin-left: 0;
         width: 100%;
-@media (max-width: 768px) {
+      }
+    }
+
+    @media (max-width: 768px) {
       .layout, .app-shell, .main-layout {
         flex-direction: column !important;
       }
@@ -376,9 +388,7 @@
         white-space: nowrap;
       }
       input, select, button {
-        font-size: 16px !important; /* evita zoom automático molesto en iOS */
-      }
-    }
+        font-size: 16px !important;
       }
     }
   </style>
@@ -742,7 +752,8 @@
         mostrarErrorLogin("No se pudo conectar con Supabase: " + (err?.message || "error de red"));
       }
     });
-function esPlanPro() {
+
+    function esPlanPro() {
       const plan = String(empresaActual?.plan || "")
         .toLowerCase()
         .normalize("NFD")
@@ -999,14 +1010,14 @@ function esPlanPro() {
                   <label>Cliente (opcional)</label>
                   <select id="cotClienteId">
                     <option value="">— Cliente general —</option>
-                    ${clientes.map((c) => `<option value="${c.id}">${c.nombre}</option>`).join("")}
+                    ${clientes.map((c) => `<option value="${c.id}">${c.razon_social || c.nombre || "Cliente #" + c.id}</option>`).join("")}
                   </select>
                 </div>
                 <div class="field">
                   <label>Unidad asignada (opcional)</label>
                   <select id="cotUnidadId">
                     <option value="">— Sin asignar —</option>
-                    ${unidades.map((u) => `<option value="${u.id}">${u.unidad || u.placa}</option>`).join("")}
+                    ${unidades.map((u) => `<option value="${u.id}">${u.unidad || u.numero_economico || u.placa || "Unidad #" + u.id}</option>`).join("")}
                   </select>
                 </div>
                 <div class="field">
@@ -1064,51 +1075,60 @@ function esPlanPro() {
             </thead>
             <tbody>
               ${
-  cotizacionesCache.length
-    ? cotizacionesCache
-        .map(
-          (c, idx) => `
-      <tr>
-        <td>${c.folio || "COT-" + (c.id || idx + 1)}</td>
-        <td>${c.origen_texto || c.origen || ""} → ${c.destino_texto || c.destino || ""}</td>
-        <td>${c.tipo_unidad || ""}</td>
-        <td>${c.km_totales || c.km_ida || 0} km</td>
-        <td>${formatoMoneda(c.total)}</td>
-        <td>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="window.descargarCotIdx(${idx})">PDF</button>
-          <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarCotizacion(${c.id})">Borrar</button>
-        </td>
-      </tr>
-    `
-        )
-        .join("")
-    : `<tr><td colspan="6" style="color:var(--muted);">Aún no hay cotizaciones guardadas.</td></tr>`
-}
-               
+                cotizacionesCache.length
+                  ? cotizacionesCache
+                      .map(
+                        (c, idx) => `
+                  <tr>
+                    <td>${c.folio || "COT-" + (c.id || idx + 1)}</td>
+                    <td>${c.origen_texto || c.origen || ""} → ${c.destino_texto || c.destino || ""}</td>
+                    <td>${c.tipo_unidad || ""}</td>
+                    <td>${c.km_totales || c.km_ida || 0} km</td>
+                    <td>${formatoMoneda(c.total)}</td>
+                    <td>
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="window.__descargarCotIdx(${idx})">PDF</button>
+                      <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarCotizacion(${c.id})">Borrar</button>
+                    </td>
+                  </tr>
+                `
+                      )
+                      .join("")
+                  : `<tr><td colspan="6" style="color:var(--muted);">Aún no hay cotizaciones guardadas.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      `;
+
       window.__descargarCotIdx = (idx) => {
         const item = cotizacionesCache[idx];
         if (item) descargarPdfCotizacion(item);
       };
-window.eliminarCotizacion = async function (id) {
-  if (!id) return;
-  if (!confirm("¿Seguro que deseas eliminar esta cotización?")) return;
 
-  const { error } = await db
-    .from("cotizaciones")
-    .delete()
-    .eq("id", id)
-    .eq("empresa_id", empresaActual.id);
+      window.eliminarCotizacion = async function (id) {
+        if (!id) return;
+        if (!confirm("¿Seguro que deseas eliminar esta cotización?")) return;
 
-  if (error) {
-    alert("Error al eliminar cotización: " + error.message);
-    return;
-  }
+        const { error } = await db
+          .from("cotizaciones")
+          .delete()
+          .eq("id", id)
+          .eq("empresa_id", empresaActual.id);
 
-  await renderCotizador();
-};
+        if (error) {
+          alert("Error al eliminar cotización: " + error.message);
+          return;
+        }
+
+        await renderCotizador();
+      };
+
       const cpOrigenEl = document.getElementById("cotCpOrigen");
       const cpDestinoEl = document.getElementById("cotCpDestino");
+      const infoOrigenEl = document.getElementById("cotInfoOrigen");
+      const infoDestinoEl = document.getElementById("cotInfoDestino");
       const kmIdaEl = document.getElementById("cotKmIda");
+      const fuenteKmEl = document.getElementById("cotFuenteKm");
       const tipoUnidadEl = document.getElementById("cotTipoUnidad");
       const casetasIdaEl = document.getElementById("cotCasetasIda");
       const redondoEl = document.getElementById("cotRedondo");
@@ -1120,9 +1140,6 @@ window.eliminarCotizacion = async function (id) {
       const tarifaOverrideEl = document.getElementById("cotTarifaOverride");
       const impuestosEl = document.getElementById("cotImpuestos");
       const notasEl = document.getElementById("cotNotas");
-      const infoOrigenEl = document.getElementById("cotInfoOrigen");
-      const infoDestinoEl = document.getElementById("cotInfoDestino");
-      const fuenteKmEl = document.getElementById("cotFuenteKm");
 
       function obtenerParamsActuales() {
         const imp = impuestosEl.value;
@@ -1352,39 +1369,39 @@ window.eliminarCotizacion = async function (id) {
             <h3>Viajes y Rentabilidad</h3>
           </div>
           <table>
-             <thead>
-  <tr>
-    <th>Ruta</th>
-    <th>Ingreso</th>
-    <th>Costo</th>
-    <th>Utilidad</th>
-    <th>Estatus</th>
-    <th>Acción</th>
-  </tr>
-</thead>
-<tbody>
-  ${
-    rows.length
-      ? rows
-          .map(
-            (v) => `
-        <tr>
-          <td>${v.origen || ""} → ${v.destino || ""}</td>
-          <td>${formatoMoneda(v.ingreso)}</td>
-          <td>${formatoMoneda(v.costo)}</td>
-          <td>${formatoMoneda(v.utilidad)}</td>
-          <td><span class="pill">${v.estatus || "Activo"}</span></td>
-          <td>
-            <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarViaje(${v.id})">Borrar</button>
-          </td>
-        </tr>
-      `
-          )
-          .join("")
-      : `<tr><td colspan="6" style="color:var(--muted);">No hay viajes registrados.</td></tr>`
-  }
-</tbody>            ${
-        </table>
+            <thead>
+              <tr>
+                <th>Ruta</th>
+                <th>Ingreso</th>
+                <th>Costo</th>
+                <th>Utilidad</th>
+                <th>Estatus</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                rows.length
+                  ? rows
+                      .map(
+                        (v) => `
+                  <tr>
+                    <td>${v.origen || ""} → ${v.destino || ""}</td>
+                    <td>${formatoMoneda(v.ingreso)}</td>
+                    <td>${formatoMoneda(v.costo)}</td>
+                    <td>${formatoMoneda(v.utilidad)}</td>
+                    <td><span class="pill">${v.estatus || "Activo"}</span></td>
+                    <td>
+                      <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarViaje(${v.id})">Borrar</button>
+                    </td>
+                  </tr>
+                `
+                      )
+                      .join("")
+                  : `<tr><td colspan="6" style="color:var(--muted);">No hay viajes registrados.</td></tr>`
+              }
+            </tbody>
+          </table>
         </div>
       `;
 
@@ -1418,23 +1435,24 @@ window.eliminarCotizacion = async function (id) {
         renderViajes();
       });
     }
-window.eliminarViaje = async function (id) {
-  if (!id) return;
-  if (!confirm("¿Seguro que deseas eliminar este viaje?")) return;
 
-  const { error } = await db
-    .from("viajes")
-    .delete()
-    .eq("id", id)
-    .eq("empresa_id", empresaActual.id);
+    window.eliminarViaje = async function (id) {
+      if (!id) return;
+      if (!confirm("¿Seguro que deseas eliminar este viaje?")) return;
 
-  if (error) {
-    alert("Error al eliminar viaje: " + error.message);
-    return;
-  }
+      const { error } = await db
+        .from("viajes")
+        .delete()
+        .eq("id", id)
+        .eq("empresa_id", empresaActual.id);
 
-  await renderViajes();
-};
+      if (error) {
+        alert("Error al eliminar viaje: " + error.message);
+        return;
+      }
+
+      await renderViajes();
+    };
 
     async function renderFlota() {
       const empId = empresaActual.id;
@@ -1512,58 +1530,58 @@ window.eliminarViaje = async function (id) {
           <div class="card">
             <div class="section-header"><h3>Unidades</h3></div>
             <table>
-                          <thead>
-  <tr><th>Unidad</th><th>Placa</th><th>Tipo</th><th>Estatus</th><th>Acción</th></tr>
-</thead>
-<tbody>
-  ${
-    unidades.length
-      ? unidades
-          .map(
-            (u) => `
-        <tr>
-          <td>${u.unidad || u.numero_economico || ""}</td>
-          <td>${u.placa || ""}</td>
-          <td>${u.tipo || u.tipo_unidad || ""}</td>
-          <td>${u.estatus || ""}</td>
-          <td>
-            <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarUnidad(${u.id})">Borrar</button>
-          </td>
-        </tr>
-      `
-          )
-          .join("")
-      : `<tr><td colspan="5" style="color:var(--muted);">No hay unidades registradas.</td></tr>`
-  }
-</tbody>
+              <thead>
+                <tr><th>Unidad</th><th>Placa</th><th>Tipo</th><th>Estatus</th><th>Acción</th></tr>
+              </thead>
+              <tbody>
+                ${
+                  unidades.length
+                    ? unidades
+                        .map(
+                          (u) => `
+                    <tr>
+                      <td>${u.unidad || u.numero_economico || ""}</td>
+                      <td>${u.placa || ""}</td>
+                      <td>${u.tipo || u.tipo_unidad || ""}</td>
+                      <td>${u.estatus || ""}</td>
+                      <td>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarUnidad(${u.id})">Borrar</button>
+                      </td>
+                    </tr>
+                  `
+                        )
+                        .join("")
+                    : `<tr><td colspan="5" style="color:var(--muted);">No hay unidades registradas.</td></tr>`
+                }
+              </tbody>
             </table>
           </div>
 
           <div class="card">
             <div class="section-header"><h3>Operadores</h3></div>
             <table>
-            <thead>
-  <tr><th>Nombre</th><th>Licencia</th><th>Estatus</th><th>Acción</th></tr>
-</thead>
-<tbody>
-  ${
-    operadores.length
-      ? operadores
-          .map(
-            (o) => `
-        <tr>
-          <td>${o.nombre || ""}</td>
-          <td>${o.licencia || o.numero_licencia || ""}</td>
-          <td>${o.estatus || ""}</td>
-          <td>
-            <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarOperador(${o.id})">Borrar</button>
-          </td>
-        </tr>
-      `
-          )
-          .join("")
-      : `<tr><td colspan="4" style="color:var(--muted);">No hay operadores registrados.</td></tr>`
-  }
+              <thead>
+                <tr><th>Nombre</th><th>Licencia</th><th>Estatus</th><th>Acción</th></tr>
+              </thead>
+              <tbody>
+                ${
+                  operadores.length
+                    ? operadores
+                        .map(
+                          (o) => `
+                    <tr>
+                      <td>${o.nombre || ""}</td>
+                      <td>${o.licencia || o.numero_licencia || ""}</td>
+                      <td>${o.estatus || ""}</td>
+                      <td>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarOperador(${o.id})">Borrar</button>
+                      </td>
+                    </tr>
+                  `
+                        )
+                        .join("")
+                    : `<tr><td colspan="4" style="color:var(--muted);">No hay operadores registrados.</td></tr>`
+                }
               </tbody>
             </table>
           </div>
@@ -1607,41 +1625,42 @@ window.eliminarViaje = async function (id) {
         renderFlota();
       });
     }
-window.eliminarUnidad = async function (id) {
-  if (!id) return;
-  if (!confirm("¿Seguro que deseas eliminar esta unidad?")) return;
 
-  const { error } = await db
-    .from("unidades")
-    .delete()
-    .eq("id", id)
-    .eq("empresa_id", empresaActual.id);
+    window.eliminarUnidad = async function (id) {
+      if (!id) return;
+      if (!confirm("¿Seguro que deseas eliminar esta unidad?")) return;
 
-  if (error) {
-    alert("Error al eliminar unidad: " + error.message);
-    return;
-  }
+      const { error } = await db
+        .from("unidades")
+        .delete()
+        .eq("id", id)
+        .eq("empresa_id", empresaActual.id);
 
-  await renderFlota();
-};
+      if (error) {
+        alert("Error al eliminar unidad: " + error.message);
+        return;
+      }
 
-window.eliminarOperador = async function (id) {
-  if (!id) return;
-  if (!confirm("¿Seguro que deseas eliminar este operador?")) return;
+      await renderFlota();
+    };
 
-  const { error } = await db
-    .from("operadores")
-    .delete()
-    .eq("id", id)
-    .eq("empresa_id", empresaActual.id);
+    window.eliminarOperador = async function (id) {
+      if (!id) return;
+      if (!confirm("¿Seguro que deseas eliminar este operador?")) return;
 
-  if (error) {
-    alert("Error al eliminar operador: " + error.message);
-    return;
-  }
+      const { error } = await db
+        .from("operadores")
+        .delete()
+        .eq("id", id)
+        .eq("empresa_id", empresaActual.id);
 
-  await renderFlota();
-};
+      if (error) {
+        alert("Error al eliminar operador: " + error.message);
+        return;
+      }
+
+      await renderFlota();
+    };
 
     async function renderClientes() {
       const empId = empresaActual.id;
@@ -1769,423 +1788,4 @@ window.eliminarOperador = async function (id) {
               </div>
               <div class="field">
                 <label>Servicio / Descripción</label>
-                <input id="mantServicio" type="text" placeholder="Ej. Cambio de aceite y filtros" required />
-              </div>
-              <div class="field">
-                <label>Costo ($)</label>
-                <input id="mantCosto" type="number" step="0.01" min="0" value="0" required />
-              </div>
-            </div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label>Fecha</label>
-                <input id="mantFecha" type="date" value="${new Date().toISOString().slice(0, 10)}" />
-              </div>
-              <div class="field">
-                <label>Unidad Manual (si no aparece arriba)</label>
-                <input id="mantUnidadTexto" type="text" placeholder="Ej. ECO-01 / Placa" />
-              </div>
-            </div>
-
-            <button type="submit" class="btn">Guardar Mantenimiento</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="section-header"><h3>Mantenimiento</h3></div>
-          <table>
-            <thead>
-              <tr><th>Unidad</th><th>Servicio</th><th>Costo</th><th>Fecha</th></tr>
-            </thead>
-            <tbody>
-              ${
-                rows.length
-                  ? rows
-                      .map(
-                        (m) => `
-                  <tr>
-                    <td>${m.unidad || m.numero_economico || m.unidad_id || ""}</td>
-                    <td>${m.servicio || m.descripcion || ""}</td>
-                    <td>${formatoMoneda(m.costo)}</td>
-                    <td>${m.fecha || ""}</td>
-                  </tr>
-                `
-                      )
-                      .join("")
-                  : `<tr><td colspan="4" style="color:var(--muted);">Sin servicios registrados.</td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `;
-
-      document.getElementById("nuevoMantenimientoForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const selectEl = document.getElementById("mantUnidad");
-        const textoManual = document.getElementById("mantUnidadTexto").value.trim();
-        const unidadFinal = textoManual || selectEl.value || "";
-        const unidadId = selectEl.selectedOptions[0]?.dataset?.id || null;
-
-        const payload = {
-          empresa_id: empId,
-          unidad: unidadFinal,
-          servicio: document.getElementById("mantServicio").value.trim(),
-          costo: Number(document.getElementById("mantCosto").value || 0),
-          fecha: document.getElementById("mantFecha").value || null
-        };
-        if (unidadId) payload.unidad_id = unidadId;
-
-        const { error } = await db.from("mantenimientos").insert([payload]);
-        if (error) {
-          alert("Error al guardar mantenimiento: " + error.message);
-          return;
-        }
-        alert("Mantenimiento guardado correctamente.");
-        renderMantenimiento();
-      });
-    }
-
-    async function renderCartaPorte() {
-      const empId = empresaActual.id;
-      const { data, error } = await db
-        .from("cartas_porte")
-        .select("*")
-        .eq("empresa_id", empId)
-        .order("id", { ascending: false });
-      const rows = data || [];
-
-      mainContent.innerHTML = `
-        <div class="card">
-          <div class="section-header"><h3>Nueva Carta Porte 3.1 / CFDI</h3></div>
-          <form id="nuevaCartaPorteForm">
-            <div class="grid-3">
-              <div class="field">
-                <label>Folio / Referencia</label>
-                <input id="cpFolio" type="text" placeholder="Ej. CP-001" required />
-              </div>
-              <div class="field">
-                <label>Origen</label>
-                <input id="cpOrigen" type="text" placeholder="Ej. Celaya, Gto. (CP 38000)" required />
-              </div>
-              <div class="field">
-                <label>Destino</label>
-                <input id="cpDestino" type="text" placeholder="Ej. Querétaro, Qro. (CP 76000)" required />
-              </div>
-            </div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label>Estatus</label>
-                <select id="cpEstatus">
-                  <option value="Borrador" selected>Borrador</option>
-                  <option value="Listo para timbrar">Listo para timbrar</option>
-                  <option value="Timbrado">Timbrado</option>
-                </select>
-              </div>
-              <div class="field">
-                <label>UUID / Folio Fiscal (opcional)</label>
-                <input id="cpUuid" type="text" placeholder="Folio fiscal si ya está timbrado" />
-              </div>
-            </div>
-
-            <button type="submit" class="btn">Guardar Carta Porte</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="section-header"><h3>Carta Porte 3.1 y CFDI</h3></div>
-          ${error ? `<div class="alert-item">Tabla <code>cartas_porte</code>: ${error.message}</div>` : ""}
-          <table>
-            <thead>
-              <tr><th>Folio</th><th>Origen → Destino</th><th>Estatus</th></tr>
-            </thead>
-            <tbody>
-              ${
-                rows.length
-                  ? rows
-                      .map(
-                        (cp) => `
-                  <tr>
-                    <td>${cp.folio || cp.id || ""}</td>
-                    <td>${cp.origen || ""} → ${cp.destino || ""}</td>
-                    <td><span class="pill">${cp.estatus || "Borrador"}</span></td>
-                  </tr>
-                `
-                      )
-                      .join("")
-                  : `<tr><td colspan="3" style="color:var(--muted);">Sin registros de Carta Porte.</td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `;
-
-      document.getElementById("nuevaCartaPorteForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const uuidVal = document.getElementById("cpUuid").value.trim();
-        const payload = {
-          empresa_id: empId,
-          folio: document.getElementById("cpFolio").value.trim(),
-          origen: document.getElementById("cpOrigen").value.trim(),
-          destino: document.getElementById("cpDestino").value.trim(),
-          estatus: document.getElementById("cpEstatus").value
-        };
-        if (uuidVal) payload.uuid = uuidVal;
-
-        const { error: errInsert } = await db.from("cartas_porte").insert([payload]);
-        if (errInsert) {
-          alert("Error al guardar Carta Porte: " + errInsert.message);
-          return;
-        }
-        alert("Carta Porte guardada correctamente.");
-        renderCartaPorte();
-      });
-    }
-
-    async function renderRastreoEspejo() {
-      const empId = empresaActual.id;
-      const [rastreoRes, unidadesRes, viajesRes] = await Promise.all([
-        db.from("rastreo_espejo").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
-        db.from("unidades").select("*").eq("empresa_id", empId),
-        db.from("viajes").select("*").eq("empresa_id", empId)
-      ]);
-
-      const rows = rastreoRes.data || [];
-      const unidades = unidadesRes.data || [];
-      const viajes = viajesRes.data || [];
-      const errMsg = rastreoRes.error?.message || "";
-
-      mainContent.innerHTML = `
-        <div class="card">
-          <div class="section-header">
-            <h3>Registrar / Actualizar Rastreo Espejo</h3>
-            <span class="pill pill-ok">Módulo Plan Pro</span>
-          </div>
-          <form id="nuevoRastreoForm">
-            <div class="grid-3">
-              <div class="field">
-                <label>Unidad / Económico</label>
-                <select id="rasUnidad">
-                  <option value="">— Seleccionar unidad —</option>
-                  ${unidades.map((u) => {
-                    const label = u.unidad || u.numero_economico || u.placa || ("Unidad #" + u.id);
-                    return `<option value="${label}">${label}</option>`;
-                  }).join("")}
-                </select>
-              </div>
-              <div class="field">
-                <label>Viaje / Ruta Asociada</label>
-                <select id="rasViaje">
-                  <option value="">— Ruta manual —</option>
-                  ${viajes.map((v) => {
-                    const ruta = `${v.origen || ""} → ${v.destino || ""}`;
-                    return `<option value="${ruta}">${ruta}</option>`;
-                  }).join("")}
-                </select>
-              </div>
-              <div class="field">
-                <label>Estatus de Rastreo</label>
-                <select id="rasEstatus">
-                  <option value="En ruta" selected>En ruta</option>
-                  <option value="Detenido / Carga">Detenido / Carga</option>
-                  <option value="En destino">En destino</option>
-                  <option value="Finalizado">Finalizado</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="grid-3">
-              <div class="field">
-                <label>Unidad Manual (si no aparece arriba)</label>
-                <input id="rasUnidadManual" type="text" placeholder="Ej. ECO-02 / Placa" />
-              </div>
-              <div class="field">
-                <label>Ubicación Actual / Referencia</label>
-                <input id="rasUbicacion" type="text" placeholder="Ej. Libramiento Celaya / Qro." required />
-              </div>
-              <div class="field">
-                <label>Enlace Espejo / GPS Compartido (URL)</label>
-                <input id="rasUrl" type="url" placeholder="https://..." />
-              </div>
-            </div>
-
-            <div class="field">
-              <label>Notas de Monitoreo</label>
-              <input id="rasNotas" type="text" placeholder="Operador, hora de reporte o custodia" />
-            </div>
-
-            <button type="submit" class="btn">Guardar Rastreo Espejo</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="section-header"><h3>Unidades en Rastreo Espejo</h3></div>
-          ${errMsg ? `<div class="alert-item">Tabla <code>rastreo_espejo</code>: ${errMsg}</div>` : ""}
-          <table>
-            <thead>
-              <tr>
-                <th>Unidad</th>
-                <th>Ruta / Ubicación</th>
-                <th>Estatus</th>
-                <th>Enlace Espejo</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                rows.length
-                  ? rows
-                      .map((r) => {
-                        const link = r.url_espejo || r.enlace_gps || r.url || "";
-                        const rutaUb = [r.ruta, r.ubicacion_actual || r.ubicacion].filter(Boolean).join(" · ");
-                        return `
-                  <tr>
-                    <td>${r.unidad || r.numero_economico || ""}</td>
-                    <td>${rutaUb || ""}</td>
-                    <td><span class="pill">${r.estatus || "En ruta"}</span></td>
-                    <td>${link ? `<a href="${link}" target="_blank" rel="noopener noreferrer" style="color: var(--info);">Abrir enlace</a>` : `<span style="color:var(--muted);">—</span>`}</td>
-                  </tr>
-                `;
-                      })
-                      .join("")
-                  : `<tr><td colspan="4" style="color:var(--muted);">Sin registros de rastreo espejo.</td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `;
-
-      document.getElementById("nuevoRastreoForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const unidadFinal =
-          document.getElementById("rasUnidadManual").value.trim() ||
-          document.getElementById("rasUnidad").value.trim();
-        if (!unidadFinal) {
-          alert("Selecciona o escribe una unidad.");
-          return;
-        }
-        const urlVal = document.getElementById("rasUrl").value.trim();
-        const payload = {
-          empresa_id: empId,
-          unidad: unidadFinal,
-          ruta: document.getElementById("rasViaje").value.trim() || null,
-          ubicacion_actual: document.getElementById("rasUbicacion").value.trim(),
-          estatus: document.getElementById("rasEstatus").value,
-          notas: document.getElementById("rasNotas").value.trim() || null
-        };
-        if (urlVal) payload.url_espejo = urlVal;
-
-        const { error } = await db.from("rastreo_espejo").insert([payload]);
-        if (error) {
-          alert("Error al guardar rastreo espejo: " + error.message);
-          return;
-        }
-        alert("Rastreo espejo guardado correctamente.");
-        renderRastreoEspejo();
-      });
-    }
-
-    async function renderFacturacion() {
-      const empId = empresaActual.id;
-      const { data, error } = await db
-        .from("facturas")
-        .select("*")
-        .eq("empresa_id", empId)
-        .order("id", { ascending: false });
-      const rows = data || [];
-
-      mainContent.innerHTML = `
-        <div class="card">
-          <div class="section-header"><h3>Registrar Factura / Cobranza</h3></div>
-          <form id="nuevaFacturaForm">
-            <div class="grid-3">
-              <div class="field">
-                <label>Folio</label>
-                <input id="facFolio" type="text" placeholder="Ej. FAC-101" required />
-              </div>
-              <div class="field">
-                <label>Monto ($)</label>
-                <input id="facMonto" type="number" step="0.01" min="0" value="0" required />
-              </div>
-              <div class="field">
-                <label>Estatus</label>
-                <select id="facEstatus">
-                  <option value="Pendiente" selected>Pendiente</option>
-                  <option value="Pagada">Pagada</option>
-                  <option value="Vencida">Vencida</option>
-                </select>
-              </div>
-            </div>
-
-            <button type="submit" class="btn">Guardar Factura</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="section-header"><h3>Facturación y Cobranza</h3></div>
-          ${error ? `<div class="alert-item">Tabla <code>facturas</code>: ${error.message}</div>` : ""}
-          <table>
-            <thead>
-              <tr><th>Folio</th><th>Monto</th><th>Estatus</th></tr>
-            </thead>
-            <tbody>
-              ${
-                rows.length
-                  ? rows
-                      .map(
-                        (f) => `
-                  <tr>
-                    <td>${f.folio || f.id || ""}</td>
-                    <td>${formatoMoneda(f.monto || f.total)}</td>
-                    <td><span class="pill">${f.estatus || "Pendiente"}</span></td>
-                  </tr>
-                `
-                      )
-                      .join("")
-                  : `<tr><td colspan="3" style="color:var(--muted);">Sin facturas registradas.</td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `;
-
-      document.getElementById("nuevaFacturaForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const monto = Number(document.getElementById("facMonto").value || 0);
-        const payload = {
-          empresa_id: empId,
-          folio: document.getElementById("facFolio").value.trim(),
-          monto,
-          total: monto,
-          estatus: document.getElementById("facEstatus").value
-        };
-
-        const { error: errInsert } = await db.from("facturas").insert([payload]);
-        if (errInsert) {
-          alert("Error al guardar factura: " + errInsert.message);
-          return;
-        }
-        alert("Factura guardada correctamente.");
-        renderFacturacion();
-      });
-    }
-
-    function renderConfiguracion() {
-      const esPro = esPlanPro();
-      mainContent.innerHTML = `
-        <div class="card">
-          <div class="section-header">
-            <h3>Configuración y Plan</h3>
-            <span class="pill ${esPro ? "pill-ok" : "pill-warn"}">${esPro ? "Plan Pro Activo" : "Plan Económico"}</span>
-          </div>
-          <div class="summary-line"><span>Empresa</span><strong>${empresaActual.nombre || ""}</strong></div>
-          <div class="summary-line"><span>Usuario</span><strong>${empresaActual.usuario || ""}</strong></div>
-          <div class="summary-line"><span>Plan activo</span><strong>${empresaActual.plan || "Económico"}</strong></div>
-          <div class="summary-line"><span>Módulos Plan Pro</span><strong>Cotizador de Fletes, Carta Porte 3.1 / CFDI, Rastreo Espejo</strong></div>
-          <div class="summary-line"><span>Proyecto Supabase</span><strong>${SUPABASE_URL}</strong></div>
-        </div>
-      `;
-    }
-  </script>
-</body>
-</html>
+                <input id="mantServicio" type="text" placeholder=
