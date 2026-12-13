@@ -1781,11 +1781,76 @@
                 <select id="mantUnidad">
                   <option value="">— Seleccionar unidad —</option>
                   ${unidades.map((u) => {
-                    const label = u.unidad || u.numero_economico || u.placa || ("Unidad #" + u.id);
+                    const etiqueta = u.unidad || u.numero_economico || u.placa || ("Unidad #" + u.id);
                     return `<option value="${label}" data-id="${u.id}">${label}</option>`;
                   }).join("")}
                 </select>
               </div>
               <div class="field">
                 <label>Servicio / Descripción</label>
-                <input id="mantServicio" type="text" placeholder=
+                <input id="mantServicio" type="text" placeholder="Ej.cambio de aceite, frenos..."/>
+               </div>
+          <div style="margin-top: 12px;">
+            <button type="submit" class="btn btn-primary">Guardar Mantenimiento</button>
+          </div>
+        </form>
+      </div>
+      <div class="card" style="margin-top: 16px;">
+        <h3>Historial de Mantenimientos (${filas.length})</h3>
+        <pre style="white-space: pre-wrap; margin-top: 8px;">${JSON.stringify(filas, null, 2)}</pre>
+      </div>
+    `;
+  }
+
+  function bindLoginForm() {
+    const form = document.getElementById("loginForm");
+    if (!form) return;
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const usuario = document.getElementById("loginUsuario")?.value?.trim();
+      const password = document.getElementById("loginPassword")?.value?.trim();
+      const msgEl = document.getElementById("loginError") || document.getElementById("loginMsg");
+
+      if (!db) {
+        if (msgEl) msgEl.textContent = "Error: cliente de Supabase (db) no inicializado.";
+        return;
+      }
+
+      try {
+        const { data, error } = await db
+          .from("empresas")
+          .select("*")
+          .eq("usuario", usuario)
+          .eq("password", password)
+          .limit(1);
+
+        if (error) {
+          if (msgEl) msgEl.textContent = "Error al consultar empresas: " + error.message;
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          if (msgEl) msgEl.textContent = "Usuario o contraseña incorrectos.";
+          return;
+        }
+
+        empresaActual = data[0];
+        document.getElementById("loginScreen")?.style && (document.getElementById("loginScreen").style.display = "none");
+        document.getElementById("appShell")?.style && (document.getElementById("appShell").style.display = "block");
+        const viewTitle = document.getElementById("viewTitle");
+        if (viewTitle) {
+          viewTitle.textContent = "Panel Principal - " + (empresaActual.nombre || empresaActual.razon_social || "Empresa");
+        }
+      } catch (err) {
+        if (msgEl) msgEl.textContent = "Error inesperado: " + err.message;
+      }
+    });
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    bindLoginForm();
+  });
+</script>
+</body>
+</html> 
