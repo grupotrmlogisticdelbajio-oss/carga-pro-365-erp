@@ -1782,75 +1782,137 @@
                   <option value="">— Seleccionar unidad —</option>
                   ${unidades.map((u) => {
                     const etiqueta = u.unidad || u.numero_economico || u.placa || ("Unidad #" + u.id);
-                    return `<option value="${label}" data-id="${u.id}">${label}</option>`;
+                    return `<option value="${etiqueta}" data-id="${u.id}">${etiqueta}</option>`;
                   }).join("")}
                 </select>
               </div>
               <div class="field">
                 <label>Servicio / Descripción</label>
-                <input id="mantServicio" type="text" placeholder="Ej.cambio de aceite, frenos..."/>
-               </div>
-          <div style="margin-top: 12px;">
-            <button type="submit" class="btn btn-primary">Guardar Mantenimiento</button>
-          </div>
-        </form>
-      </div>
-      <div class="card" style="margin-top: 16px;">
-        <h3>Historial de Mantenimientos (${filas.length})</h3>
-        <pre style="white-space: pre-wrap; margin-top: 8px;">${JSON.stringify(filas, null, 2)}</pre>
-      </div>
-    `;
-  }
+                <input id="mantServicio" type="text" placeholder="Ej. Cambio de aceite, frenos..." required />
+              </div>
+              <div class="field">
+                <label>Costo ($)</label>
+                <input id="mantCosto" type="number" step="0.01" min="0" value="0" />
+              </div>
+            </div>
+            <div style="margin-top: 12px;">
+              <button type="submit" class="btn">Guardar Mantenimiento</button>
+            </div>
+          </form>
+        </div>
+        <div class="card" style="margin-top: 16px;">
+          <div class="section-header"><h3>Historial de Mantenimientos (${rows.length})</h3></div>
+          <table>
+            <thead>
+              <tr>
+                <th>Unidad</th>
+                <th>Servicio / Descripción</th>
+                <th>Costo</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                rows.length
+                  ? rows
+                      .map(
+                        (m) => `
+                  <tr>
+                    <td>${m.unidad || ""}</td>
+                    <td>${m.servicio || m.descripcion || ""}</td>
+                    <td>${formatoMoneda(m.costo)}</td>
+                    <td>
+                      <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarMantenimiento(${m.id})">Borrar</button>
+                    </td>
+                  </tr>
+                `
+                      )
+                      .join("")
+                  : `<tr><td colspan="4" style="color:var(--muted);">No hay mantenimientos registrados.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      `;
 
-  function bindLoginForm() {
-    const form = document.getElementById("loginForm");
-    if (!form) return;
+      document.getElementById("nuevoMantenimientoForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const selectUni = document.getElementById("mantUnidad");
+        const unidadId = selectUni.selectedOptions[0]?.dataset?.id || null;
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const usuario = document.getElementById("loginUsuario")?.value?.trim();
-      const password = document.getElementById("loginPassword")?.value?.trim();
-      const msgEl = document.getElementById("loginError") || document.getElementById("loginMsg");
+        const payload = {
+          empresa_id: empId,
+          unidad: selectUni.value,
+          servicio: document.getElementById("mantServicio").value.trim(),
+          costo: Number(document.getElementById("mantCosto").value || 0)
+        };
+        if (unidadId) payload.unidad_id = unidadId;
 
-      if (!db) {
-        if (msgEl) msgEl.textContent = "Error: cliente de Supabase (db) no inicializado.";
+        const { error } = await db.from("mantenimientos").insert([payload]);
+        if (error) {
+          alert("Error al guardar mantenimiento: " + error.message);
+          return;
+        }
+        alert("Mantenimiento guardado correctamente.");
+        renderMantenimiento();
+      });
+    }
+
+    window.eliminarMantenimiento = async function (id) {
+      if (!id) return;
+      if (!confirm("¿Seguro que deseas eliminar este mantenimiento?")) return;
+
+      const { error } = await db
+        .from("mantenimientos")
+        .delete()
+        .eq("id", id)
+        .eq("empresa_id", empresaActual.id);
+
+      if (error) {
+        alert("Error al eliminar mantenimiento: " + error.message);
         return;
       }
 
-      try {
-        const { data, error } = await db
-          .from("empresas")
-          .select("*")
-          .eq("usuario", usuario)
-          .eq("password", password)
-          .limit(1);
+      await renderMantenimiento();
+    };
 
-        if (error) {
-          if (msgEl) msgEl.textContent = "Error al consultar empresas: " + error.message;
-          return;
-        }
+    async function renderCartaPorte() {
+      mainContent.innerHTML = `
+        <div class="card">
+          <div class="section-header"><h3>Carta Porte 3.1 / CFDI</h3></div>
+          <p style="color: var(--muted);">Módulo en preparación para emisión y validación de Complemento Carta Porte 3.1.</p>
+        </div>
+      `;
+    }
 
-        if (!data || data.length === 0) {
-          if (msgEl) msgEl.textContent = "Usuario o contraseña incorrectos.";
-          return;
-        }
+    async function renderRastreoEspejo() {
+      mainContent.innerHTML = `
+        <div class="card">
+          <div class="section-header"><h3>Rastreo Espejo</h3></div>
+          <p style="color: var(--muted);">Módulo en preparación para seguimiento GPS en espejo de unidades activas.</p>
+        </div>
+      `;
+    }
 
-        empresaActual = data[0];
-        document.getElementById("loginScreen")?.style && (document.getElementById("loginScreen").style.display = "none");
-        document.getElementById("appShell")?.style && (document.getElementById("appShell").style.display = "block");
-        const viewTitle = document.getElementById("viewTitle");
-        if (viewTitle) {
-          viewTitle.textContent = "Panel Principal - " + (empresaActual.nombre || empresaActual.razon_social || "Empresa");
-        }
-      } catch (err) {
-        if (msgEl) msgEl.textContent = "Error inesperado: " + err.message;
-      }
-    });
-  }
+    async function renderFacturacion() {
+      mainContent.innerHTML = `
+        <div class="card">
+          <div class="section-header"><h3>Facturación y Cobranza</h3></div>
+          <p style="color: var(--muted);">Módulo en preparación para control de facturas, complementos de pago y cobranza.</p>
+        </div>
+      `;
+    }
 
-  window.addEventListener("DOMContentLoaded", () => {
-    bindLoginForm();
-  });
-</script>
+    function renderConfiguracion() {
+      mainContent.innerHTML = `
+        <div class="card">
+          <div class="section-header"><h3>Configuración y Plan</h3></div>
+          <div class="summary-line"><span>Empresa</span><strong>${empresaActual?.nombre || ""}</strong></div>
+          <div class="summary-line"><span>Plan actual</span><strong>${empresaActual?.plan || "Económico"}</strong></div>
+          <div class="summary-line"><span>ID Empresa</span><strong>${empresaActual?.id || ""}</strong></div>
+        </div>
+      `;
+    }
+  </script>
 </body>
-</html> 
+</html>
