@@ -1064,35 +1064,48 @@ function esPlanPro() {
             </thead>
             <tbody>
               ${
-                cotizacionesCache.length
-                  ? cotizacionesCache
-                      .map(
-                        (c, idx) => `
-                  <tr>
-                    <td>${c.folio || "COT-" + (c.id || idx + 1)}</td>
-                    <td>${c.origen_texto || c.origen || ""} → ${c.destino_texto || c.destino || ""}</td>
-                    <td>${c.tipo_unidad || ""}</td>
-                    <td>${c.km_totales || c.km_ida || 0} km</td>
-                    <td>${formatoMoneda(c.total)}</td>
-                    <td>
-                      <button type="button" class="btn btn-secondary btn-sm" onclick="window.__descargarCotIdx(${idx})">PDF</button>
-                    </td>
-                  </tr>
-                `
-                      )
-                      .join("")
-                  : `<tr><td colspan="6" style="color:var(--muted);">Aún no hay cotizaciones guardadas.</td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `;
-
+  cotizacionesCache.length
+    ? cotizacionesCache
+        .map(
+          (c, idx) => `
+      <tr>
+        <td>${c.folio || "COT-" + (c.id || idx + 1)}</td>
+        <td>${c.origen_texto || c.origen || ""} → ${c.destino_texto || c.destino || ""}</td>
+        <td>${c.tipo_unidad || ""}</td>
+        <td>${c.km_totales || c.km_ida || 0} km</td>
+        <td>${formatoMoneda(c.total)}</td>
+        <td>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.descargarCotIdx(${idx})">PDF</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarCotizacion(${c.id})">Borrar</button>
+        </td>
+      </tr>
+    `
+        )
+        .join("")
+    : `<tr><td colspan="6" style="color:var(--muted);">Aún no hay cotizaciones guardadas.</td></tr>`
+}
+               
       window.__descargarCotIdx = (idx) => {
         const item = cotizacionesCache[idx];
         if (item) descargarPdfCotizacion(item);
       };
+window.eliminarCotizacion = async function (id) {
+  if (!id) return;
+  if (!confirm("¿Seguro que deseas eliminar esta cotización?")) return;
 
+  const { error } = await db
+    .from("cotizaciones")
+    .delete()
+    .eq("id", id)
+    .eq("empresa_id", empresaActual.id);
+
+  if (error) {
+    alert("Error al eliminar cotización: " + error.message);
+    return;
+  }
+
+  await renderCotizador();
+};
       const cpOrigenEl = document.getElementById("cotCpOrigen");
       const cpDestinoEl = document.getElementById("cotCpDestino");
       const kmIdaEl = document.getElementById("cotKmIda");
@@ -1339,35 +1352,39 @@ function esPlanPro() {
             <h3>Viajes y Rentabilidad</h3>
           </div>
           <table>
-            <thead>
-              <tr>
-                <th>Ruta</th>
-                <th>Ingreso</th>
-                <th>Costo</th>
-                <th>Utilidad</th>
-                <th>Estatus</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                rows.length
-                  ? rows
-                      .map(
-                        (v) => `
-                  <tr>
-                    <td>${v.origen || ""} → ${v.destino || ""}</td>
-                    <td>${formatoMoneda(v.ingreso)}</td>
-                    <td>${formatoMoneda(v.costo)}</td>
-                    <td>${formatoMoneda(v.utilidad)}</td>
-                    <td><span class="pill">${v.estatus || "Activo"}</span></td>
-                  </tr>
-                `
-                      )
-                      .join("")
-                  : `<tr><td colspan="5" style="color:var(--muted);">Sin viajes registrados.</td></tr>`
-              }
-            </tbody>
-          </table>
+             <thead>
+  <tr>
+    <th>Ruta</th>
+    <th>Ingreso</th>
+    <th>Costo</th>
+    <th>Utilidad</th>
+    <th>Estatus</th>
+    <th>Acción</th>
+  </tr>
+</thead>
+<tbody>
+  ${
+    rows.length
+      ? rows
+          .map(
+            (v) => `
+        <tr>
+          <td>${v.origen || ""} → ${v.destino || ""}</td>
+          <td>${formatoMoneda(v.ingreso)}</td>
+          <td>${formatoMoneda(v.costo)}</td>
+          <td>${formatoMoneda(v.utilidad)}</td>
+          <td><span class="pill">${v.estatus || "Activo"}</span></td>
+          <td>
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarViaje(${v.id})">Borrar</button>
+          </td>
+        </tr>
+      `
+          )
+          .join("")
+      : `<tr><td colspan="6" style="color:var(--muted);">No hay viajes registrados.</td></tr>`
+  }
+</tbody>            ${
+        </table>
         </div>
       `;
 
@@ -1401,6 +1418,23 @@ function esPlanPro() {
         renderViajes();
       });
     }
+window.eliminarViaje = async function (id) {
+  if (!id) return;
+  if (!confirm("¿Seguro que deseas eliminar este viaje?")) return;
+
+  const { error } = await db
+    .from("viajes")
+    .delete()
+    .eq("id", id)
+    .eq("empresa_id", empresaActual.id);
+
+  if (error) {
+    alert("Error al eliminar viaje: " + error.message);
+    return;
+  }
+
+  await renderViajes();
+};
 
     async function renderFlota() {
       const empId = empresaActual.id;
@@ -1478,52 +1512,58 @@ function esPlanPro() {
           <div class="card">
             <div class="section-header"><h3>Unidades</h3></div>
             <table>
-              <thead>
-                <tr><th>Unidad</th><th>Placa</th><th>Tipo</th><th>Estatus</th></tr>
-              </thead>
-              <tbody>
-                ${
-                  unidades.length
-                    ? unidades
-                        .map(
-                          (u) => `
-                    <tr>
-                      <td>${u.unidad || u.numero_economico || ""}</td>
-                      <td>${u.placa || ""}</td>
-                      <td>${u.tipo || u.tipo_unidad || ""}</td>
-                      <td>${u.estatus || ""}</td>
-                    </tr>
-                  `
-                        )
-                        .join("")
-                    : `<tr><td colspan="4" style="color:var(--muted);">Sin unidades.</td></tr>`
-                }
-              </tbody>
+                          <thead>
+  <tr><th>Unidad</th><th>Placa</th><th>Tipo</th><th>Estatus</th><th>Acción</th></tr>
+</thead>
+<tbody>
+  ${
+    unidades.length
+      ? unidades
+          .map(
+            (u) => `
+        <tr>
+          <td>${u.unidad || u.numero_economico || ""}</td>
+          <td>${u.placa || ""}</td>
+          <td>${u.tipo || u.tipo_unidad || ""}</td>
+          <td>${u.estatus || ""}</td>
+          <td>
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarUnidad(${u.id})">Borrar</button>
+          </td>
+        </tr>
+      `
+          )
+          .join("")
+      : `<tr><td colspan="5" style="color:var(--muted);">No hay unidades registradas.</td></tr>`
+  }
+</tbody>
             </table>
           </div>
 
           <div class="card">
             <div class="section-header"><h3>Operadores</h3></div>
             <table>
-              <thead>
-                <tr><th>Nombre</th><th>Licencia</th><th>Estatus</th></tr>
-              </thead>
-              <tbody>
-                ${
-                  operadores.length
-                    ? operadores
-                        .map(
-                          (o) => `
-                    <tr>
-                      <td>${o.nombre || ""}</td>
-                      <td>${o.licencia || o.numero_licencia || ""}</td>
-                      <td>${o.estatus || ""}</td>
-                    </tr>
-                  `
-                        )
-                        .join("")
-                    : `<tr><td colspan="3" style="color:var(--muted);">Sin operadores.</td></tr>`
-                }
+            <thead>
+  <tr><th>Nombre</th><th>Licencia</th><th>Estatus</th><th>Acción</th></tr>
+</thead>
+<tbody>
+  ${
+    operadores.length
+      ? operadores
+          .map(
+            (o) => `
+        <tr>
+          <td>${o.nombre || ""}</td>
+          <td>${o.licencia || o.numero_licencia || ""}</td>
+          <td>${o.estatus || ""}</td>
+          <td>
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarOperador(${o.id})">Borrar</button>
+          </td>
+        </tr>
+      `
+          )
+          .join("")
+      : `<tr><td colspan="4" style="color:var(--muted);">No hay operadores registrados.</td></tr>`
+  }
               </tbody>
             </table>
           </div>
@@ -1567,6 +1607,41 @@ function esPlanPro() {
         renderFlota();
       });
     }
+window.eliminarUnidad = async function (id) {
+  if (!id) return;
+  if (!confirm("¿Seguro que deseas eliminar esta unidad?")) return;
+
+  const { error } = await db
+    .from("unidades")
+    .delete()
+    .eq("id", id)
+    .eq("empresa_id", empresaActual.id);
+
+  if (error) {
+    alert("Error al eliminar unidad: " + error.message);
+    return;
+  }
+
+  await renderFlota();
+};
+
+window.eliminarOperador = async function (id) {
+  if (!id) return;
+  if (!confirm("¿Seguro que deseas eliminar este operador?")) return;
+
+  const { error } = await db
+    .from("operadores")
+    .delete()
+    .eq("id", id)
+    .eq("empresa_id", empresaActual.id);
+
+  if (error) {
+    alert("Error al eliminar operador: " + error.message);
+    return;
+  }
+
+  await renderFlota();
+};
 
     async function renderClientes() {
       const empId = empresaActual.id;
