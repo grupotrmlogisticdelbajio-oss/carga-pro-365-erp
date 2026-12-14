@@ -636,14 +636,14 @@
       }
     }
 
-    // Por defecto considera viaje redondo (regreso a base) aunque el flete sea sencillo
+    // Viaje redondo por defecto con porcentaje abierto del 10% al 100%
     function calcularDesgloseCotizacion(params) {
       const kmIda = Math.max(1, Number(params.km_ida || 0));
       const redondo = params.viaje_redondo !== false;
-      const pctRegreso = redondo ? Math.max(0, Math.min(100, Number(params.pct_regreso ?? 100))) : 0;
-      const factorRegreso = redondo ? (1 + pctRegreso / 100) : 1;
+      const pctRaw = Number(params.pct_regreso ?? 50);
+      const pctRegreso = redondo ? Math.max(10, Math.min(100, isNaN(pctRaw) ? 50 : pctRaw)) : 0;
 
-      const kmTotales = Math.round(kmIda * factorRegreso);
+      const kmTotales = redondo ? kmIda * 2 : kmIda;
       const rendimiento = Math.max(0.5, Number(params.rendimiento_kml || 3.2));
       const precioDiesel = Math.max(1, Number(params.precio_diesel || 25.8));
       const litrosIda = kmIda / rendimiento;
@@ -652,7 +652,7 @@
       const combustibleTotal = litrosTotales * precioDiesel;
 
       const casetasIda = Number(params.casetas_ida ?? estimarCasetasTramo(kmIda, params.tipo_unidad));
-      const casetasTotales = casetasIda * factorRegreso;
+      const casetasTotales = redondo ? casetasIda * 2 : casetasIda;
 
       const sueldoOperador = Number(params.sueldo_operador || 0);
       const viaticos = Number(params.viaticos || 0);
@@ -660,7 +660,10 @@
       const otrosGastos = Number(params.otros_gastos || 0);
       const margenPct = Number(params.margen_pct ?? 28);
 
-      const subtotalOperativo = combustibleTotal + casetasTotales + sueldoOperador + viaticos + maniobras + otrosGastos;
+      const costoOperativoBase = combustibleTotal + casetasTotales + sueldoOperador + viaticos + maniobras + otrosGastos;
+      const cargoViajeRedondo = redondo ? costoOperativoBase * (pctRegreso / 100) : 0;
+      const subtotalOperativo = costoOperativoBase + cargoViajeRedondo;
+
       const utilidadEstimada = subtotalOperativo * (margenPct / 100);
       const subtotal = Number(params.tarifa_override > 0 ? params.tarifa_override : subtotalOperativo + utilidadEstimada);
 
@@ -676,7 +679,6 @@
         kmTotales,
         redondo,
         pctRegreso,
-        factorRegreso,
         litrosIda,
         litrosTotales,
         combustibleIda,
@@ -687,6 +689,8 @@
         viaticos,
         maniobras,
         otrosGastos,
+        costoOperativoBase,
+        cargoViajeRedondo,
         subtotalOperativo,
         utilidadEstimada,
         subtotal,
@@ -696,8 +700,7 @@
         utilidadNeta
       };
     }
-
-    function descargarPdfCotizacion(cot) {
+function descargarPdfCotizacion(cot) {
       if (!window.jspdf || !window.jspdf.jsPDF) {
         alert("No se pudo cargar la librería jsPDF.");
         return;
@@ -724,8 +727,8 @@
       doc.text(`Destino: ${cot.destino_texto || cot.destino || "-"}`, 14, y);
       y += 5;
       const modalidadTxt = cot.viaje_redondo !== false
-        ? `Viaje redondo / Regreso a base (${cot.pct_regreso ?? 100}%)`
-        : "Viaje sencillo";
+        ? `Viaje redondo (${cot.pct_regreso ?? 50}% regreso)`
+        : "Sin cargo por viaje redondo";
       doc.text(`Unidad: ${cot.tipo_unidad} | Modalidad: ${modalidadTxt} | KM totales: ${cot.km_totales} km`, 14, y);
       y += 9;
 
@@ -740,6 +743,8 @@
       doc.text(`Sueldo / Comisión Operador: ${formatoMoneda(cot.sueldo_operador || 0)}`, 14, y);
       y += 5;
       doc.text(`Viáticos / Maniobras / Otros: ${formatoMoneda((cot.viaticos || 0) + (cot.maniobras || 0) + (cot.otros_gastos || 0))}`, 14, y);
+      y += 5;
+      doc.text(`Cargo Viaje Redondo (${cot.pct_regreso ?? 50}%): ${formatoMoneda(cot.cargo_viaje_redondo || 0)}`, 14, y);
       y += 5;
       doc.text(`Subtotal flete: ${formatoMoneda(cot.subtotal)}`, 14, y);
       y += 5;
@@ -1003,7 +1008,8 @@
         </div>
       `;
     }
-async function renderCotizador() {
+
+    async function renderCotizador() {
       const empId = empresaActual.id;
       const [clientesRes, unidadesRes, cotRes] = await Promise.all([
         db.from("clientes").select("*").eq("empresa_id", empId),
@@ -1020,7 +1026,7 @@ async function renderCotizador() {
           <div class="card">
             <div class="section-header">
               <h3>1. Ruta y Unidad (CP 5 dígitos)</h3>
-              <span class="pill">OSRM + Traza tu Ruta + Regreso a Base</span>
+              <span class="pill">OSRM + Traza tu Ruta</span>
             </div>
             <form id="cotizadorForm">
               <div class="grid-2">
@@ -1098,20 +1104,30 @@ async function renderCotizador() {
               </div>
 
               <div class="section-header" style="margin-top: 8px;">
-                <h3>3. Viaje Redondo (Regreso a Base) y Margen</h3>
+                <h3>3. Viaje Redondo y Margen</h3>
               </div>
 
-              <div class="field">
-                <label style="display:flex; align-items:center; gap:8px; color: var(--text); font-weight:600; cursor:pointer;">
+              <div class="field" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <label style="display:flex; align-items:center; gap:8px; color: var(--text); font-weight:700; cursor:pointer; margin:0;">
                   <input id="cotRedondo" type="checkbox" checked />
-                  <span>Viaje redondo por defecto (incluir regreso a base aunque sea viaje sencillo)</span>
+                  <span>Viaje redondo (regreso a base)</span>
                 </label>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-pct-preset="30">30% Vacío</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pct-preset="50">50% Material</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pct-preset="60">60%</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pct-preset="70">70%</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pct-preset="100">100%</button>
+                </div>
               </div>
 
               <div class="grid-2">
                 <div class="field">
-                  <label>Porcentaje Regreso a Base: <strong id="cotPctRegresoLabel">100%</strong></label>
-                  <input id="cotPctRegreso" type="range" min="0" max="100" step="10" value="100" />
+                  <label>Porcentaje de Viaje Redondo (10% a 100%): <strong id="cotPctRegresoLabel">50%</strong></label>
+                  <div style="display:flex; gap:10px; align-items:center;">
+                    <input id="cotPctRegresoRange" type="range" min="10" max="100" step="5" value="50" style="flex:1;" />
+                    <input id="cotPctRegresoNum" type="number" min="10" max="100" step="1" value="50" style="width:82px;" />
+                  </div>
                 </div>
                 <div class="field">
                   <label>Margen de Utilidad Deseado: <strong id="cotMargenLabel">28%</strong></label>
@@ -1166,7 +1182,7 @@ async function renderCotizador() {
           <div class="card" id="cotResumenCard">
             <div class="section-header">
               <h3>Desglose de Cotización</h3>
-              <span class="pill pill-ok" id="cotBadgeModalidad">Regreso a base 100%</span>
+              <span class="pill pill-ok" id="cotBadgeModalidad">Viaje redondo · 50%</span>
             </div>
             <div id="cotDesgloseBody"></div>
           </div>
@@ -1213,8 +1229,7 @@ async function renderCotizador() {
           </table>
         </div>
       `;
-
-      window.__descargarCotIdx = (idx) => {
+window.__descargarCotIdx = (idx) => {
         const item = cotizacionesCache[idx];
         if (item) descargarPdfCotizacion(item);
       };
@@ -1247,7 +1262,8 @@ async function renderCotizador() {
       const casetasIdaEl = document.getElementById("cotCasetasIda");
       const sueldoOperadorEl = document.getElementById("cotSueldoOperador");
       const redondoEl = document.getElementById("cotRedondo");
-      const pctRegresoEl = document.getElementById("cotPctRegreso");
+      const pctRangeEl = document.getElementById("cotPctRegresoRange");
+      const pctNumEl = document.getElementById("cotPctRegresoNum");
       const pctRegresoLabelEl = document.getElementById("cotPctRegresoLabel");
       const rendimientoEl = document.getElementById("cotRendimiento");
       const dieselEl = document.getElementById("cotDiesel");
@@ -1259,10 +1275,31 @@ async function renderCotizador() {
       const impuestosEl = document.getElementById("cotImpuestos");
       const notasEl = document.getElementById("cotNotas");
 
+      function sincronizarPorcentaje(valor, desdeNumero = false) {
+        const num = Math.max(10, Math.min(100, Number(valor || 50)));
+        pctNumEl.value = num;
+        if (!desdeNumero) {
+          pctRangeEl.value = num;
+        } else {
+          pctRangeEl.value = Math.max(10, Math.min(100, Math.round(num / 5) * 5));
+        }
+        actualizarDesgloseVisual();
+      }
+
+      pctRangeEl.addEventListener("input", () => sincronizarPorcentaje(pctRangeEl.value, false));
+      pctNumEl.addEventListener("input", () => sincronizarPorcentaje(pctNumEl.value, true));
+
+      document.querySelectorAll("[data-pct-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          redondoEl.checked = true;
+          sincronizarPorcentaje(btn.dataset.pctPreset, true);
+        });
+      });
+
       function obtenerParamsActuales() {
         const imp = impuestosEl.value;
         const redondo = Boolean(redondoEl.checked);
-        const pctReg = redondo ? Number(pctRegresoEl.value ?? 100) : 0;
+        const pctReg = redondo ? Math.max(10, Math.min(100, Number(pctNumEl.value ?? 50))) : 0;
         return {
           km_ida: Number(kmIdaEl.value || 0),
           viaje_redondo: redondo,
@@ -1284,11 +1321,13 @@ async function renderCotizador() {
 
       function actualizarDesgloseVisual() {
         const d = calcularDesgloseCotizacion(obtenerParamsActuales());
-        pctRegresoLabelEl.textContent = `${d.pctRegreso}%`;
+        pctNumEl.disabled = !d.redondo;
+        pctRangeEl.disabled = !d.redondo;
+        pctRegresoLabelEl.textContent = d.redondo ? `${d.pctRegreso}%` : "0% (desactivado)";
         margenLabelEl.textContent = `${Number(margenEl.value ?? 28)}%`;
         document.getElementById("cotBadgeModalidad").textContent = d.redondo
-          ? `Regreso a base (${d.pctRegreso}%)`
-          : "Solo ida";
+          ? `Viaje redondo · ${d.pctRegreso}%`
+          : "Sin viaje redondo";
 
         document.getElementById("cotDesgloseBody").innerHTML = `
           <div class="summary-line"><span>Kilómetros ida / totales</span><strong>${d.kmIda} km / ${d.kmTotales} km</strong></div>
@@ -1296,7 +1335,8 @@ async function renderCotizador() {
           <div class="summary-line"><span>Casetas / Peajes estimadas</span><strong>${formatoMoneda(d.casetasTotales)}</strong></div>
           <div class="summary-line"><span>Sueldo / Comisión Operador</span><strong>${formatoMoneda(d.sueldoOperador)}</strong></div>
           <div class="summary-line"><span>Viáticos y desgaste / maniobras</span><strong>${formatoMoneda(d.viaticos + d.maniobras)}</strong></div>
-          <div class="summary-line"><span>Costo operativo base</span><strong>${formatoMoneda(d.subtotalOperativo)}</strong></div>
+          <div class="summary-line"><span>Cargo Viaje Redondo (${d.redondo ? d.pctRegreso : 0}%)</span><strong>${formatoMoneda(d.cargoViajeRedondo)}</strong></div>
+          <div class="summary-line"><span>Costo operativo total</span><strong>${formatoMoneda(d.subtotalOperativo)}</strong></div>
           <div class="summary-line"><span>Subtotal flete</span><strong>${formatoMoneda(d.subtotal)}</strong></div>
           <div class="summary-line"><span>IVA (16%)</span><strong>${formatoMoneda(d.iva)}</strong></div>
           <div class="summary-line"><span>Retención (4%)</span><strong>-${formatoMoneda(d.retencion4)}</strong></div>
@@ -1326,7 +1366,6 @@ async function renderCotizador() {
         casetasIdaEl,
         sueldoOperadorEl,
         redondoEl,
-        pctRegresoEl,
         rendimientoEl,
         dieselEl,
         viaticosEl,
@@ -1361,6 +1400,7 @@ async function renderCotizador() {
           tipo_unidad: tipoUnidadEl.value,
           viaje_redondo: d.redondo,
           pct_regreso: d.pctRegreso,
+          cargo_viaje_redondo: d.cargoViajeRedondo,
           km_ida: d.kmIda,
           km_totales: d.kmTotales,
           combustible_total: d.combustibleTotal,
