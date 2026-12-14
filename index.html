@@ -637,13 +637,16 @@
     }
 
     // Viaje redondo por defecto con porcentaje abierto del 10% al 100%
+// Combustible y casetas SIEMPRE son ida + regreso (regreso a base).
+    // La opción de "Viaje redondo (%)" solo suma el cargo porcentual extra (10% a 100%) cuando está activa.
     function calcularDesgloseCotizacion(params) {
       const kmIda = Math.max(1, Number(params.km_ida || 0));
-      const redondo = params.viaje_redondo !== false;
+      const redondo = Boolean(params.viaje_redondo);
       const pctRaw = Number(params.pct_regreso ?? 50);
       const pctRegreso = redondo ? Math.max(10, Math.min(100, isNaN(pctRaw) ? 50 : pctRaw)) : 0;
 
-      const kmTotales = redondo ? kmIda * 2 : kmIda;
+      // Gastos operativos siempre ida y regreso
+      const kmTotales = kmIda * 2;
       const rendimiento = Math.max(0.5, Number(params.rendimiento_kml || 3.2));
       const precioDiesel = Math.max(1, Number(params.precio_diesel || 25.8));
       const litrosIda = kmIda / rendimiento;
@@ -652,7 +655,7 @@
       const combustibleTotal = litrosTotales * precioDiesel;
 
       const casetasIda = Number(params.casetas_ida ?? estimarCasetasTramo(kmIda, params.tipo_unidad));
-      const casetasTotales = redondo ? casetasIda * 2 : casetasIda;
+      const casetasTotales = casetasIda * 2;
 
       const sueldoOperador = Number(params.sueldo_operador || 0);
       const viaticos = Number(params.viaticos || 0);
@@ -700,7 +703,7 @@
         utilidadNeta
       };
     }
-function descargarPdfCotizacion(cot) {
+   function descargarPdfCotizacion(cot) {
       if (!window.jspdf || !window.jspdf.jsPDF) {
         alert("No se pudo cargar la librería jsPDF.");
         return;
