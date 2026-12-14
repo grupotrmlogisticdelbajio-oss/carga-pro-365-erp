@@ -120,6 +120,7 @@
       font-size: 14px;
       font-weight: 700;
       cursor: pointer;
+      text-decoration: none;
       transition: background 0.15s ease;
     }
 
@@ -232,6 +233,13 @@
 
     .topbar h2 {
       font-size: 22px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
     }
 
     .grid-4 {
@@ -352,6 +360,18 @@
       color: #6ee7b7;
     }
 
+    .code-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12px;
+      color: var(--info);
+      word-break: break-all;
+      margin-bottom: 10px;
+    }
+
     @media (max-width: 820px) {
       .sidebar {
         position: static;
@@ -433,7 +453,12 @@
     <main class="main-area">
       <div class="topbar">
         <h2 id="viewTitle">Panel Principal</h2>
-        <button id="btnLogout" type="button" class="btn btn-secondary btn-sm">Cerrar sesión</button>
+        <div class="topbar-actions">
+          <a href="https://carga-pro-365.streamlit.app" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+            Abrir App Streamlit
+          </a>
+          <button id="btnLogout" type="button" class="btn btn-secondary btn-sm">Cerrar sesión</button>
+        </div>
       </div>
       <div id="mainContent"></div>
     </main>
@@ -442,6 +467,7 @@
   <script>
     const SUPABASE_URL = "https://cuylunxnoaqrcifpksci.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_oAaQ8cUYT_er_7FfWNvR0w_0ssUteGF";
+    const STREAMLIT_APP_URL = "https://carga-pro-365.streamlit.app";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let empresaActual = null;
@@ -521,8 +547,7 @@
       "97": ["Mérida", "Yuc.", 20.96, -89.59],
       "98": ["Zacatecas / Fresnillo", "Zac.", 22.77, -102.57]
     };
-
-    const loginView = document.getElementById("loginView");
+const loginView = document.getElementById("loginView");
     const appShell = document.getElementById("appShell");
     const loginForm = document.getElementById("loginForm");
     const loginError = document.getElementById("loginError");
@@ -659,7 +684,7 @@
 
       doc.setFont("helvetica", "bold");
       doc.setFontSize(16);
-      doc.text(empresaActual?.nombre || "Carga-Pro 365 ERP", 14, y);
+      doc.text(empresaActual?.nombre_comercial || empresaActual?.nombre || "Carga-Pro 365 ERP", 14, y);
       y += 7;
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
@@ -670,9 +695,9 @@
       doc.text("Datos de Ruta y Unidad", 14, y);
       y += 6;
       doc.setFont("helvetica", "normal");
-      doc.text(`Origen: ${cot.origen_texto || cot.origen}`, 14, y);
+      doc.text(`Origen: ${cot.origen_texto || cot.origen || "-"}`, 14, y);
       y += 5;
-      doc.text(`Destino: ${cot.destino_texto || cot.destino}`, 14, y);
+      doc.text(`Destino: ${cot.destino_texto || cot.destino || "-"}`, 14, y);
       y += 5;
       doc.text(`Unidad: ${cot.tipo_unidad} | Modalidad: ${cot.viaje_redondo ? "Viaje redondo" : "Sencillo"} | KM totales: ${cot.km_totales} km`, 14, y);
       y += 9;
@@ -716,6 +741,38 @@
       doc.save(`${cot.folio || "cotizacion"}.pdf`);
     }
 
+    async function updateSeguroViaje(id, payload) {
+      let res = await db.from("viajes").update(payload).eq("id", id).eq("empresa_id", empresaActual.id);
+      if (res.error) {
+        const fallback = {};
+        const permitidas = [
+          "estatus", "origen", "destino", "ciudad_origen", "ciudad_destino",
+          "ingreso", "costo", "utilidad", "tarifa_flete", "estatus_cobro", "monto_cobrado"
+        ];
+        for (const k of permitidas) {
+          if (payload[k] !== undefined) fallback[k] = payload[k];
+        }
+        res = await db.from("viajes").update(fallback).eq("id", id).eq("empresa_id", empresaActual.id);
+      }
+      return res;
+    }
+
+    async function updateSeguroEmpresa(id, payload) {
+      let res = await db.from("empresas").update(payload).eq("id", id);
+      if (res.error) {
+        const fallback = {};
+        const permitidas = [
+          "nombre_comercial", "razon_social", "rfc_emisor", "cp_expedicion",
+          "regimen_fiscal", "pac_proveedor", "pac_api_key", "pac_usuario", "pac_password"
+        ];
+        for (const k of permitidas) {
+          if (payload[k] !== undefined) fallback[k] = payload[k];
+        }
+        res = await db.from("empresas").update(fallback).eq("id", id);
+      }
+      return res;
+    }
+
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       limpiarErrorLogin();
@@ -754,6 +811,7 @@
     });
 
     function esPlanPro() {
+      if (empresaActual?.usuario_acceso === "admin") return true;
       const plan = String(empresaActual?.plan || "")
         .toLowerCase()
         .normalize("NFD")
@@ -783,8 +841,8 @@
     function entrarAlPanel() {
       loginView.style.display = "none";
       appShell.style.display = "block";
-      document.getElementById("empresaSub").textContent =
-        `${empresaActual.nombre || "Empresa"} · ${empresaActual.plan || "Plan"}`;
+      const nombreEmp = empresaActual.nombre_comercial || empresaActual.nombre || "Empresa";
+      document.getElementById("empresaSub").textContent = `${nombreEmp} · ${empresaActual.plan || "Plan"}`;
       aplicarPermisosMenuPorPlan();
       navegar("dashboard");
     }
@@ -813,11 +871,12 @@
           </div>
           <p style="color: var(--muted); margin-bottom: 14px; line-height: 1.5;">
             Tu cuenta está activa con <strong>${planTexto}</strong>. Los módulos de <strong>Cotizador de Fletes</strong>,
-            <strong>Carta Porte 3.1 / CFDI</strong> y <strong>Rastreo Espejo</strong> están disponibles únicamente en el <strong>Plan Pro</strong>.
+            <strong>Carta Porte 3.1 / CFDI</strong> y <strong>Rastreo Espejo</strong> están disponibles en el <strong>Plan Pro</strong>.
           </p>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <button type="button" class="btn btn-sm" onclick="navegar('dashboard')">Volver al Panel Principal</button>
             <button type="button" class="btn btn-secondary btn-sm" onclick="navegar('configuracion')">Ver detalles de mi plan</button>
+            <a href="${STREAMLIT_APP_URL}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Ir a App Streamlit</a>
           </div>
         </div>
       `;
@@ -881,7 +940,7 @@
       const clientes = clientesRes.data || [];
       const alertas = alertasRes.data || [];
 
-      const ingresoTotal = viajes.reduce((acc, v) => acc + Number(v.ingreso || 0), 0);
+      const ingresoTotal = viajes.reduce((acc, v) => acc + Number(v.ingreso || v.tarifa_flete || 0), 0);
       const utilidadTotal = viajes.reduce((acc, v) => acc + Number(v.utilidad || 0), 0);
 
       mainContent.innerHTML = `
@@ -915,8 +974,7 @@
         </div>
       `;
     }
-
-    async function renderCotizador() {
+async function renderCotizador() {
       const empId = empresaActual.id;
       const [clientesRes, unidadesRes, cotRes] = await Promise.all([
         db.from("clientes").select("*").eq("empresa_id", empId),
@@ -1386,8 +1444,8 @@
                       .map(
                         (v) => `
                   <tr>
-                    <td>${v.origen || ""} → ${v.destino || ""}</td>
-                    <td>${formatoMoneda(v.ingreso)}</td>
+                    <td>${v.origen || v.ciudad_origen || ""} → ${v.destino || v.ciudad_destino || ""}</td>
+                    <td>${formatoMoneda(v.ingreso || v.tarifa_flete)}</td>
                     <td>${formatoMoneda(v.costo)}</td>
                     <td>${formatoMoneda(v.utilidad)}</td>
                     <td><span class="pill">${v.estatus || "Activo"}</span></td>
@@ -1453,8 +1511,7 @@
 
       await renderViajes();
     };
-
-    async function renderFlota() {
+async function renderFlota() {
       const empId = empresaActual.id;
       const [unidadesRes, operadoresRes] = await Promise.all([
         db.from("unidades").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
@@ -1540,8 +1597,8 @@
                         .map(
                           (u) => `
                     <tr>
-                      <td>${u.unidad || u.numero_economico || ""}</td>
-                      <td>${u.placa || ""}</td>
+                      <td>${u.unidad || u.numero_economico || u.economico || ""}</td>
+                      <td>${u.placa || u.placas || ""}</td>
                       <td>${u.tipo || u.tipo_unidad || ""}</td>
                       <td>${u.estatus || ""}</td>
                       <td>
@@ -1570,7 +1627,7 @@
                         .map(
                           (o) => `
                     <tr>
-                      <td>${o.nombre || ""}</td>
+                      <td>${o.nombre || o.nombre_completo || ""}</td>
                       <td>${o.licencia || o.numero_licencia || ""}</td>
                       <td>${o.estatus || ""}</td>
                       <td>
@@ -1661,7 +1718,8 @@
 
       await renderFlota();
     };
-async function renderClientes() {
+
+    async function renderClientes() {
       const empId = empresaActual.id;
       const { data, error } = await db.from("clientes").select("*").eq("empresa_id", empId).order("id", { ascending: false });
       const rows = data || [];
@@ -1781,7 +1839,7 @@ async function renderClientes() {
 
       await renderClientes();
     };
-    
+
     async function renderMantenimiento() {
       const empId = empresaActual.id;
       const [mantRes, unidadesRes] = await Promise.all([
@@ -1802,7 +1860,7 @@ async function renderClientes() {
                 <select id="mantUnidad">
                   <option value="">— Seleccionar unidad —</option>
                   ${unidades.map((u) => {
-                    const etiqueta = u.unidad || u.numero_economico || u.placa || ("Unidad #" + u.id);
+                    const etiqueta = u.unidad || u.numero_economico || u.economico || u.placa || ("Unidad #" + u.id);
                     return `<option value="${etiqueta}" data-id="${u.id}">${etiqueta}</option>`;
                   }).join("")}
                 </select>
@@ -1898,41 +1956,505 @@ async function renderClientes() {
     };
 
     async function renderCartaPorte() {
+      const empId = empresaActual.id;
+      const [viajesRes, clientesRes, unidadesRes, operadoresRes] = await Promise.all([
+        db.from("viajes").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
+        db.from("clientes").select("*").eq("empresa_id", empId),
+        db.from("unidades").select("*").eq("empresa_id", empId),
+        db.from("operadores").select("*").eq("empresa_id", empId)
+      ]);
+
+      const viajes = viajesRes.data || [];
+      const clientes = clientesRes.data || [];
+      const unidades = unidadesRes.data || [];
+      const operadores = operadoresRes.data || [];
+
       mainContent.innerHTML = `
         <div class="card">
-          <div class="section-header"><h3>Carta Porte 3.1 / CFDI</h3></div>
-          <p style="color: var(--muted);">Módulo en preparación para emisión y validación de Complemento Carta Porte 3.1.</p>
+          <div class="section-header">
+            <h3>Carta Porte 3.1 y Pre-Factura CFDI 4.0</h3>
+            <a href="${STREAMLIT_APP_URL}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Timbrado en Streamlit</a>
+          </div>
+          <form id="cartaPorteForm">
+            <div class="grid-3">
+              <div class="field">
+                <label>Viaje Base</label>
+                <select id="cpViajeSel">
+                  <option value="">— Seleccionar viaje —</option>
+                  ${viajes.map((v) => {
+                    const ori = v.origen || v.ciudad_origen || "Origen";
+                    const des = v.destino || v.ciudad_destino || "Destino";
+                    const mto = Number(v.ingreso || v.tarifa_flete || 0);
+                    return `<option value="${v.id}" data-ori="${ori}" data-des="${des}" data-mto="${mto}">${v.folio || "Viaje #" + v.id} · ${ori} → ${des} (${formatoMoneda(mto)})</option>`;
+                  }).join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label>Cliente Receptor</label>
+                <select id="cpClienteSel">
+                  ${clientes.length
+                    ? clientes.map((c) => `<option value="${c.id}">${c.razon_social || c.nombre || "Cliente #" + c.id} (${c.rfc || "RFC"})</option>`).join("")
+                    : `<option value="">Sin clientes registrados</option>`}
+                </select>
+              </div>
+              <div class="field">
+                <label>Unidad / Operador</label>
+                <select id="cpUnidadSel">
+                  ${unidades.length
+                    ? unidades.map((u) => `<option value="${u.id}">${u.unidad || u.numero_economico || u.economico || "Unidad"} · ${u.placa || u.placas || ""}</option>`).join("")
+                    : `<option value="">Sin unidades</option>`}
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label>Clave Producto/Servicio SAT</label>
+                <input id="cpClaveProd" type="text" value="78101800 - Transporte de carga por carretera" />
+              </div>
+              <div class="field">
+                <label>Peso Bruto (kg)</label>
+                <input id="cpPeso" type="number" step="10" min="0" value="15000" />
+              </div>
+              <div class="field">
+                <label>Subtotal Flete ($ MXN)</label>
+                <input id="cpSubtotal" type="number" step="10" min="0" value="18000" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label>Operador Asignado</label>
+                <select id="cpOperadorSel">
+                  ${operadores.length
+                    ? operadores.map((o) => `<option value="${o.id}">${o.nombre || o.nombre_completo || "Operador"}</option>`).join("")
+                    : `<option value="">Sin operadores</option>`}
+                </select>
+              </div>
+              <div class="field">
+                <label>Estado de Validación</label>
+                <input id="cpEstado" type="text" value="Listo para borrador / validación Carta Porte 3.1" readonly />
+              </div>
+            </div>
+
+            <button type="submit" class="btn">Calcular Pre-Factura / Resumen</button>
+          </form>
+        </div>
+
+        <div class="card" id="cpResumenCard">
+          <div class="section-header"><h3>Resumen Fiscal y Carta Porte 3.1</h3></div>
+          <div id="cpResumenBody"></div>
         </div>
       `;
+
+      const viajeSelEl = document.getElementById("cpViajeSel");
+      const subtotalEl = document.getElementById("cpSubtotal");
+      const pesoEl = document.getElementById("cpPeso");
+      const claveProdEl = document.getElementById("cpClaveProd");
+
+      function refrescarCpResumen() {
+        const sub = Number(subtotalEl.value || 0);
+        const iva = sub * 0.16;
+        const ret = sub * 0.04;
+        const total = sub + iva - ret;
+        const selOpt = viajeSelEl.selectedOptions[0];
+        const rutaTxt = selOpt && selOpt.dataset.ori ? `${selOpt.dataset.ori} → ${selOpt.dataset.des}` : "Ruta por definir";
+
+        document.getElementById("cpResumenBody").innerHTML = `
+          <div class="summary-line"><span>Emisor</span><strong>${empresaActual.razon_social || empresaActual.nombre_comercial || empresaActual.nombre || ""}</strong></div>
+          <div class="summary-line"><span>RFC Emisor</span><strong>${empresaActual.rfc_emisor || "Por configurar"}</strong></div>
+          <div class="summary-line"><span>Trayecto</span><strong>${rutaTxt}</strong></div>
+          <div class="summary-line"><span>Clave SAT / Peso</span><strong>${claveProdEl.value} · ${Number(pesoEl.value || 0).toLocaleString("es-MX")} kg</strong></div>
+          <div class="summary-line"><span>Subtotal</span><strong>${formatoMoneda(sub)}</strong></div>
+          <div class="summary-line"><span>IVA Trasladado (16%)</span><strong>${formatoMoneda(iva)}</strong></div>
+          <div class="summary-line"><span>Retención IVA (4%)</span><strong>-${formatoMoneda(ret)}</strong></div>
+          <div class="summary-total"><span>Total Estimado CFDI</span><span>${formatoMoneda(total)}</span></div>
+        `;
+      }
+
+      viajeSelEl.addEventListener("change", () => {
+        const opt = viajeSelEl.selectedOptions[0];
+        if (opt && opt.dataset.mto && Number(opt.dataset.mto) > 0) {
+          subtotalEl.value = Number(opt.dataset.mto);
+        }
+        refrescarCpResumen();
+      });
+
+      [subtotalEl, pesoEl, claveProdEl].forEach((el) => el.addEventListener("input", refrescarCpResumen));
+      document.getElementById("cartaPorteForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        refrescarCpResumen();
+        alert("Resumen de Carta Porte 3.1 y Pre-Factura actualizado.");
+      });
+
+      refrescarCpResumen();
     }
 
     async function renderRastreoEspejo() {
+      const empId = empresaActual.id;
+      const { data, error } = await db
+        .from("viajes")
+        .select("*")
+        .eq("empresa_id", empId)
+        .order("id", { ascending: false });
+
+      const viajes = data || [];
+      if (!viajes.length) {
+        mainContent.innerHTML = `
+          <div class="card">
+            <div class="section-header"><h3>Rastreo Espejo y Alertas</h3></div>
+            ${error ? `<div class="alert-item">Error al consultar viajes: ${error.message}</div>` : ""}
+            <p style="color: var(--muted);">Aún no hay viajes registrados para monitorear.</p>
+          </div>
+        `;
+        return;
+      }
+
       mainContent.innerHTML = `
         <div class="card">
-          <div class="section-header"><h3>Rastreo Espejo</h3></div>
-          <p style="color: var(--muted);">Módulo en preparación para seguimiento GPS en espejo de unidades activas.</p>
+          <div class="section-header">
+            <h3>Centro de Monitoreo GPS, Enlace Espejo y Alertas</h3>
+            <span class="pill pill-ok">Enlace Espejo + WhatsApp</span>
+          </div>
+          <div class="field">
+            <label>Selecciona el viaje a monitorear</label>
+            <select id="rastreoViajeSelect">
+              ${viajes.map((v, i) => {
+                const ori = v.origen || v.ciudad_origen || "-";
+                const des = v.destino || v.ciudad_destino || "-";
+                const est = v.estatus || "Programado";
+                return `<option value="${i}">${v.folio || "Viaje #" + v.id} · ${ori} → ${des} [${est}]</option>`;
+              }).join("")}
+            </select>
+          </div>
+
+          <div id="rastreoCompartirBox" style="margin-top: 12px;"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="section-header"><h3>Actualizar Estatus y Enlace Espejo</h3></div>
+            <form id="rastreoUpdateForm">
+              <div class="field">
+                <label>Estatus del Viaje</label>
+                <select id="rastreoEstatus">
+                  <option value="Programado">Programado</option>
+                  <option value="En ruta">En ruta</option>
+                  <option value="Entregado">Entregado</option>
+                  <option value="Liquidado">Liquidado</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Enlace Espejo Externo (GPS Orion u otra plataforma)</label>
+                <input id="rastreoLink" type="url" placeholder="https://..." />
+              </div>
+              <div class="field">
+                <label>Referencia / Ubicación Actual</label>
+                <input id="rastreoUbic" type="text" placeholder="Ej. Caseta Querétaro / Carretera 57" />
+              </div>
+              <button type="submit" class="btn">Guardar Estatus y Enlace</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="section-header"><h3>Alerta de Incidencia en Carretera</h3></div>
+            <form id="rastreoAlertaForm">
+              <div class="field">
+                <label>Estado de Alerta</label>
+                <select id="rastreoAlertaActiva">
+                  <option value="false">Sin alerta activa</option>
+                  <option value="true">Activar alerta en reporte</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Tipo de Incidencia</label>
+                <select id="rastreoTipoInc">
+                  <option value="Tráfico intenso / Obra en vía">Tráfico intenso / Obra en vía</option>
+                  <option value="Accidente / Bloqueo carretero">Accidente / Bloqueo carretero</option>
+                  <option value="Retén / Inspección">Retén / Inspección</option>
+                  <option value="Demora en carga / descarga">Demora en carga / descarga</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Detalle de la Novedad</label>
+                <textarea id="rastreoDetalleInc" rows="3" placeholder="Ej. Demora estimada de 40 min en tramo carretero."></textarea>
+              </div>
+              <button type="submit" class="btn btn-secondary">Guardar Alerta</button>
+            </form>
+          </div>
         </div>
       `;
+
+      const selEl = document.getElementById("rastreoViajeSelect");
+      const estatusEl = document.getElementById("rastreoEstatus");
+      const linkEl = document.getElementById("rastreoLink");
+      const ubicEl = document.getElementById("rastreoUbic");
+      const alertaActivaEl = document.getElementById("rastreoAlertaActiva");
+      const tipoIncEl = document.getElementById("rastreoTipoInc");
+      const detalleIncEl = document.getElementById("rastreoDetalleInc");
+
+      function cargarViajeSeleccionado() {
+        const v = viajes[Number(selEl.value || 0)] || viajes[0];
+        const estActual = v.estatus || "Programado";
+        if ([...estatusEl.options].some((o) => o.value === estActual)) {
+          estatusEl.value = estActual;
+        } else {
+          estatusEl.value = "Programado";
+        }
+        const linkVal = (v.link_gps_espejo || v.link_espejo || "").trim();
+        const ubicVal = v.ultima_ubicacion_txt || v.ubicacion_actual || "";
+        const alertaVal = Boolean(v.alerta_activa);
+        const tipoVal = v.tipo_incidencia || "Tráfico intenso / Obra en vía";
+        const detVal = v.detalle_incidencia || "";
+
+        linkEl.value = linkVal;
+        ubicEl.value = ubicVal;
+        alertaActivaEl.value = alertaVal ? "true" : "false";
+        tipoIncEl.value = tipoVal;
+        detalleIncEl.value = detVal;
+
+        const ori = v.origen || v.ciudad_origen || "-";
+        const des = v.destino || v.ciudad_destino || "-";
+        const folio = v.folio || `Viaje #${v.id}`;
+
+        const lineasWa = [
+          `Reporte de viaje ${folio} (${ori} -> ${des}):`,
+          `Estatus: ${estActual}`,
+          ubicVal ? `Ubicación: ${ubicVal}` : "",
+          alertaVal ? `Alerta: ${tipoVal} - ${detVal}` : "",
+          linkVal ? `Enlace GPS: ${linkVal}` : ""
+        ].filter(Boolean);
+
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(lineasWa.join("\n"))}`;
+
+        document.getElementById("rastreoCompartirBox").innerHTML = `
+          ${linkVal ? `<div class="code-box">${linkVal}</div>` : `<p style="color: var(--muted); margin-bottom: 10px;">Sin enlace espejo guardado aún en este viaje.</p>`}
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Enviar por WhatsApp</a>
+            ${linkVal ? `<a href="${linkVal}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Abrir Enlace Espejo</a>` : ""}
+          </div>
+        `;
+      }
+
+      selEl.addEventListener("change", cargarViajeSeleccionado);
+
+      document.getElementById("rastreoUpdateForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const v = viajes[Number(selEl.value || 0)] || viajes[0];
+        const { error: errUpd } = await updateSeguroViaje(v.id, {
+          estatus: estatusEl.value,
+          link_gps_espejo: linkEl.value.trim() || null,
+          ultima_ubicacion_txt: ubicEl.value.trim() || null
+        });
+        if (errUpd) {
+          alert("Error al actualizar viaje: " + errUpd.message);
+          return;
+        }
+        alert("Estatus y enlace espejo actualizados.");
+        renderRastreoEspejo();
+      });
+
+      document.getElementById("rastreoAlertaForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const v = viajes[Number(selEl.value || 0)] || viajes[0];
+        const activa = alertaActivaEl.value === "true";
+        const { error: errAlert } = await updateSeguroViaje(v.id, {
+          alerta_activa: activa,
+          tipo_incidencia: activa ? tipoIncEl.value : null,
+          detalle_incidencia: activa ? (detalleIncEl.value.trim() || null) : null
+        });
+        if (errAlert) {
+          alert("Error al guardar alerta: " + errAlert.message);
+          return;
+        }
+        alert("Estado de alerta guardado.");
+        renderRastreoEspejo();
+      });
+
+      cargarViajeSeleccionado();
     }
 
     async function renderFacturacion() {
+      const empId = empresaActual.id;
+      const { data, error } = await db
+        .from("viajes")
+        .select("*")
+        .eq("empresa_id", empId)
+        .order("id", { ascending: false });
+
+      const viajes = data || [];
+      const totalFacturable = viajes.reduce((acc, v) => acc + Number(v.ingreso || v.tarifa_flete || 0), 0);
+      const totalCobrado = viajes.reduce((acc, v) => acc + Number(v.monto_cobrado || 0), 0);
+      const saldoPendiente = Math.max(0, totalFacturable - totalCobrado);
+
       mainContent.innerHTML = `
+        <div class="grid-3">
+          <div class="card">
+            <div class="kpi-label">Monto Total de Viajes</div>
+            <div class="kpi-val">${formatoMoneda(totalFacturable)}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Monto Cobrado</div>
+            <div class="kpi-val">${formatoMoneda(totalCobrado)}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Saldo por Cobrar</div>
+            <div class="kpi-val">${formatoMoneda(saldoPendiente)}</div>
+          </div>
+        </div>
+
         <div class="card">
-          <div class="section-header"><h3>Facturación y Cobranza</h3></div>
-          <p style="color: var(--muted);">Módulo en preparación para control de facturas, complementos de pago y cobranza.</p>
+          <div class="section-header">
+            <h3>Control de Cobranza y Estatus de Viaje</h3>
+          </div>
+          ${error ? `<div class="alert-item">Error al cargar viajes: ${error.message}</div>` : ""}
+          <table>
+            <thead>
+              <tr>
+                <th>Folio / ID</th>
+                <th>Ruta</th>
+                <th>Ingreso / Tarifa</th>
+                <th>Estatus Viaje</th>
+                <th>Cobranza</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                viajes.length
+                  ? viajes.map((v) => {
+                    const monto = Number(v.ingreso || v.tarifa_flete || 0);
+                    const estCobro = v.estatus_cobro || (v.estatus === "Liquidado" ? "Pagado" : "Pendiente");
+                    return `
+                      <tr>
+                        <td>${v.folio || "#" + v.id}</td>
+                        <td>${v.origen || v.ciudad_origen || ""} → ${v.destino || v.ciudad_destino || ""}</td>
+                        <td>${formatoMoneda(monto)}</td>
+                        <td><span class="pill">${v.estatus || "Programado"}</span></td>
+                        <td><span class="pill ${estCobro === "Pagado" ? "pill-ok" : "pill-warn"}">${estCobro}</span></td>
+                        <td>
+                          <button type="button" class="btn btn-sm" onclick="window.marcarViajeLiquidado(${v.id}, ${monto})">Marcar Pagado</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")
+                  : `<tr><td colspan="6" style="color:var(--muted);">No hay viajes para facturar o cobrar.</td></tr>`
+              }
+            </tbody>
+          </table>
         </div>
       `;
+
+      window.marcarViajeLiquidado = async function (id, monto) {
+        if (!id) return;
+        const { error: errCob } = await updateSeguroViaje(id, {
+          estatus: "Liquidado",
+          estatus_cobro: "Pagado",
+          monto_cobrado: Number(monto || 0)
+        });
+        if (errCob) {
+          alert("Error al actualizar cobranza: " + errCob.message);
+          return;
+        }
+        alert("Viaje marcado como Pagado / Liquidado.");
+        renderFacturacion();
+      };
     }
 
     function renderConfiguracion() {
+      const emp = empresaActual || {};
       mainContent.innerHTML = `
-        <div class="card">
-          <div class="section-header"><h3>Configuración y Plan</h3></div>
-          <div class="summary-line"><span>Empresa</span><strong>${empresaActual?.nombre || ""}</strong></div>
-          <div class="summary-line"><span>Plan actual</span><strong>${empresaActual?.plan || "Económico"}</strong></div>
-          <div class="summary-line"><span>ID Empresa</span><strong>${empresaActual?.id || ""}</strong></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="section-header"><h3>Datos Fiscales del Emisor</h3></div>
+            <form id="configFiscalForm">
+              <div class="field">
+                <label>Nombre Comercial</label>
+                <input id="cfgNombreCom" type="text" value="${emp.nombre_comercial || emp.nombre || ""}" />
+              </div>
+              <div class="field">
+                <label>Razón Social</label>
+                <input id="cfgRazonSoc" type="text" value="${emp.razon_social || ""}" />
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label>RFC Emisor</label>
+                  <input id="cfgRfc" type="text" maxlength="13" value="${emp.rfc_emisor || ""}" />
+                </div>
+                <div class="field">
+                  <label>CP Expedición</label>
+                  <input id="cfgCpExp" type="text" maxlength="5" value="${emp.cp_expedicion || ""}" />
+                </div>
+              </div>
+              <div class="field">
+                <label>Régimen Fiscal</label>
+                <input id="cfgRegimen" type="text" value="${emp.regimen_fiscal || "601 - General de Ley Personas Morales"}" />
+              </div>
+              <button type="submit" class="btn">Guardar Datos Fiscales</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h3>Plan y Conexión PAC</h3>
+              <span class="pill pill-ok">${emp.plan || "Económico"}</span>
+            </div>
+            <div class="summary-line"><span>Plan actual</span><strong>${emp.plan || "Económico"}</strong></div>
+            <div class="summary-line"><span>ID Empresa</span><strong>${emp.id || ""}</strong></div>
+            <div class="summary-line"><span>Vigencia / Corte</span><strong>${emp.fecha_vencimiento || "Activa"}</strong></div>
+
+            <form id="configPacForm" style="margin-top: 14px;">
+              <div class="field">
+                <label>Proveedor PAC / Sistema Fiscal</label>
+                <input id="cfgPacProv" type="text" value="${emp.pac_proveedor || "Facturapi"}" />
+              </div>
+              <div class="field">
+                <label>URL Endpoint / Conector API (Opcional)</label>
+                <input id="cfgPacUrl" type="text" value="${emp.pac_url || ""}" placeholder="https://..." />
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-secondary">Guardar PAC</button>
+                <a href="${STREAMLIT_APP_URL}" target="_blank" rel="noopener noreferrer" class="btn">Abrir Panel Streamlit</a>
+              </div>
+            </form>
+          </div>
         </div>
       `;
+
+      document.getElementById("configFiscalForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          nombre_comercial: document.getElementById("cfgNombreCom").value.trim(),
+          razon_social: document.getElementById("cfgRazonSoc").value.trim().toUpperCase(),
+          rfc_emisor: document.getElementById("cfgRfc").value.trim().toUpperCase(),
+          cp_expedicion: document.getElementById("cfgCpExp").value.trim(),
+          regimen_fiscal: document.getElementById("cfgRegimen").value.trim()
+        };
+        const { error: errF } = await updateSeguroEmpresa(emp.id, payload);
+        if (errF) {
+          alert("Error al guardar datos fiscales: " + errF.message);
+          return;
+        }
+        empresaActual = { ...empresaActual, ...payload };
+        document.getElementById("empresaSub").textContent =
+          `${empresaActual.nombre_comercial || empresaActual.nombre || "Empresa"} · ${empresaActual.plan || "Plan"}`;
+        alert("Datos fiscales guardados.");
+      });
+
+      document.getElementById("configPacForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          pac_proveedor: document.getElementById("cfgPacProv").value.trim(),
+          pac_url: document.getElementById("cfgPacUrl").value.trim()
+        };
+        const { error: errP } = await updateSeguroEmpresa(emp.id, payload);
+        if (errP) {
+          alert("Error al guardar PAC: " + errP.message);
+          return;
+        }
+        empresaActual = { ...empresaActual, ...payload };
+        alert("Configuración de PAC guardada.");
+      });
     }
   </script>
 </body>
