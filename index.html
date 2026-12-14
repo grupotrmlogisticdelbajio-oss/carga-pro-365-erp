@@ -101,6 +101,16 @@
       outline: none;
     }
 
+    .field input[type="checkbox"] {
+      width: auto;
+      accent-color: var(--accent);
+    }
+
+    .field input[type="range"] {
+      padding: 6px 0;
+      accent-color: var(--accent);
+    }
+
     .field input:focus,
     .field select:focus,
     .field textarea:focus {
@@ -468,6 +478,7 @@
     const SUPABASE_URL = "https://cuylunxnoaqrcifpksci.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_oAaQ8cUYT_er_7FfWNvR0w_0ssUteGF";
     const STREAMLIT_APP_URL = "https://carga-pro-365.streamlit.app";
+    const TRAZA_RUTA_URL = "https://app.sct.gob.mx/sibuac_internet/ControllerUI?action=cmdEscogeRuta";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let empresaActual = null;
@@ -547,7 +558,8 @@
       "97": ["Mérida", "Yuc.", 20.96, -89.59],
       "98": ["Zacatecas / Fresnillo", "Zac.", 22.77, -102.57]
     };
-const loginView = document.getElementById("loginView");
+
+    const loginView = document.getElementById("loginView");
     const appShell = document.getElementById("appShell");
     const loginForm = document.getElementById("loginForm");
     const loginError = document.getElementById("loginError");
@@ -624,25 +636,34 @@ const loginView = document.getElementById("loginView");
       }
     }
 
+    // Por defecto considera viaje redondo (regreso a base) aunque el flete sea sencillo
     function calcularDesgloseCotizacion(params) {
       const kmIda = Math.max(1, Number(params.km_ida || 0));
-      const redondo = Boolean(params.viaje_redondo);
-      const kmTotales = redondo ? kmIda * 2 : kmIda;
-      const rendimiento = Math.max(0.5, Number(params.rendimiento_kml || 4.5));
-      const precioDiesel = Math.max(1, Number(params.precio_diesel || 24.5));
+      const redondo = params.viaje_redondo !== false;
+      const pctRegreso = redondo ? Math.max(0, Math.min(100, Number(params.pct_regreso ?? 100))) : 0;
+      const factorRegreso = redondo ? (1 + pctRegreso / 100) : 1;
+
+      const kmTotales = Math.round(kmIda * factorRegreso);
+      const rendimiento = Math.max(0.5, Number(params.rendimiento_kml || 3.2));
+      const precioDiesel = Math.max(1, Number(params.precio_diesel || 25.8));
       const litrosIda = kmIda / rendimiento;
       const litrosTotales = kmTotales / rendimiento;
       const combustibleIda = litrosIda * precioDiesel;
       const combustibleTotal = litrosTotales * precioDiesel;
+
       const casetasIda = Number(params.casetas_ida ?? estimarCasetasTramo(kmIda, params.tipo_unidad));
-      const casetasTotales = redondo ? casetasIda * 2 : casetasIda;
+      const casetasTotales = casetasIda * factorRegreso;
+
+      const sueldoOperador = Number(params.sueldo_operador || 0);
       const viaticos = Number(params.viaticos || 0);
       const maniobras = Number(params.maniobras || 0);
       const otrosGastos = Number(params.otros_gastos || 0);
-      const margenPct = Number(params.margen_pct ?? 25);
-      const subtotalOperativo = combustibleTotal + casetasTotales + viaticos + maniobras + otrosGastos;
+      const margenPct = Number(params.margen_pct ?? 28);
+
+      const subtotalOperativo = combustibleTotal + casetasTotales + sueldoOperador + viaticos + maniobras + otrosGastos;
       const utilidadEstimada = subtotalOperativo * (margenPct / 100);
       const subtotal = Number(params.tarifa_override > 0 ? params.tarifa_override : subtotalOperativo + utilidadEstimada);
+
       const aplicaIva = params.aplica_iva !== false;
       const aplicaRetencion = Boolean(params.aplica_retencion);
       const iva = aplicaIva ? subtotal * 0.16 : 0;
@@ -654,12 +675,15 @@ const loginView = document.getElementById("loginView");
         kmIda,
         kmTotales,
         redondo,
+        pctRegreso,
+        factorRegreso,
         litrosIda,
         litrosTotales,
         combustibleIda,
         combustibleTotal,
         casetasIda,
         casetasTotales,
+        sueldoOperador,
         viaticos,
         maniobras,
         otrosGastos,
@@ -699,16 +723,21 @@ const loginView = document.getElementById("loginView");
       y += 5;
       doc.text(`Destino: ${cot.destino_texto || cot.destino || "-"}`, 14, y);
       y += 5;
-      doc.text(`Unidad: ${cot.tipo_unidad} | Modalidad: ${cot.viaje_redondo ? "Viaje redondo" : "Sencillo"} | KM totales: ${cot.km_totales} km`, 14, y);
+      const modalidadTxt = cot.viaje_redondo !== false
+        ? `Viaje redondo / Regreso a base (${cot.pct_regreso ?? 100}%)`
+        : "Viaje sencillo";
+      doc.text(`Unidad: ${cot.tipo_unidad} | Modalidad: ${modalidadTxt} | KM totales: ${cot.km_totales} km`, 14, y);
       y += 9;
 
       doc.setFont("helvetica", "bold");
       doc.text("Desglose Económico", 14, y);
       y += 6;
       doc.setFont("helvetica", "normal");
-      doc.text(`Combustible (${cot.viaje_redondo ? "ida y regreso" : "ida"}): ${formatoMoneda(cot.combustible_total)}`, 14, y);
+      doc.text(`Combustible: ${formatoMoneda(cot.combustible_total)}`, 14, y);
       y += 5;
       doc.text(`Casetas estimadas: ${formatoMoneda(cot.casetas_total)}`, 14, y);
+      y += 5;
+      doc.text(`Sueldo / Comisión Operador: ${formatoMoneda(cot.sueldo_operador || 0)}`, 14, y);
       y += 5;
       doc.text(`Viáticos / Maniobras / Otros: ${formatoMoneda((cot.viaticos || 0) + (cot.maniobras || 0) + (cot.otros_gastos || 0))}`, 14, y);
       y += 5;
@@ -990,8 +1019,8 @@ async function renderCotizador() {
         <div class="grid-2">
           <div class="card">
             <div class="section-header">
-              <h3>Parámetros de Ruta y Unidad (CP 5 dígitos)</h3>
-              <span class="pill">OSRM + Casetas + IVA 16% / Ret. 4%</span>
+              <h3>1. Ruta y Unidad (CP 5 dígitos)</h3>
+              <span class="pill">OSRM + Traza tu Ruta + Regreso a Base</span>
             </div>
             <form id="cotizadorForm">
               <div class="grid-2">
@@ -1007,7 +1036,7 @@ async function renderCotizador() {
                 </div>
               </div>
 
-              <div class="grid-3">
+              <div class="grid-2">
                 <div class="field">
                   <label>Tipo de Unidad</label>
                   <select id="cotTipoUnidad">
@@ -1020,46 +1049,73 @@ async function renderCotizador() {
                   </select>
                 </div>
                 <div class="field">
-                  <label>Distancia Ida (km)</label>
-                  <input id="cotKmIda" type="number" step="1" min="1" value="500" required />
+                  <label>Distancia Sencilla / Ida (km)</label>
+                  <input id="cotKmIda" type="number" step="1" min="1" value="300" required />
                   <small id="cotFuenteKm" style="color: var(--muted); display:block; margin-top:4px;"></small>
                 </div>
-                <div class="field">
-                  <label>Modalidad de Ruta</label>
-                  <select id="cotRedondo">
-                    <option value="true" selected>Viaje redondo (ida y regreso)</option>
-                    <option value="false">Viaje sencillo (solo ida)</option>
-                  </select>
-                </div>
+              </div>
+
+              <div class="section-header" style="margin-top: 8px;">
+                <h3>2. Gastos Operativos Fijos</h3>
               </div>
 
               <div class="grid-3">
                 <div class="field">
-                  <label>Rendimiento (km/L)</label>
-                  <input id="cotRendimiento" type="number" step="0.1" min="0.5" value="3.5" />
+                  <label>Rendimiento Unidad (km/L)</label>
+                  <input id="cotRendimiento" type="number" step="0.1" min="0.5" value="3.2" />
                 </div>
                 <div class="field">
                   <label>Precio Diésel ($/L)</label>
-                  <input id="cotDiesel" type="number" step="0.01" min="1" value="24.50" />
+                  <input id="cotDiesel" type="number" step="0.01" min="1" value="25.80" />
                 </div>
                 <div class="field">
-                  <label>Casetas Tramo Ida ($)</label>
-                  <input id="cotCasetasIda" type="number" step="1" min="0" value="1800" />
+                  <label>Sueldo / Comisión Operador ($)</label>
+                  <input id="cotSueldoOperador" type="number" step="50" min="0" value="1500" />
                 </div>
               </div>
 
-              <div class="grid-3">
+              <div class="grid-2" style="align-items: end;">
                 <div class="field">
-                  <label>Viáticos ($)</label>
-                  <input id="cotViaticos" type="number" step="10" min="0" value="1200" />
+                  <label>Casetas / Peajes Tramo Sencillo ($ MXN)</label>
+                  <input id="cotCasetasIda" type="number" step="1" min="0" value="1200" />
                 </div>
                 <div class="field">
-                  <label>Maniobras ($)</label>
-                  <input id="cotManiobras" type="number" step="10" min="0" value="0" />
+                  <a href="${TRAZA_RUTA_URL}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="width: 100%;">
+                    Consultar en Traza tu Ruta
+                  </a>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label>Viáticos / Alimentos ($)</label>
+                  <input id="cotViaticos" type="number" step="50" min="0" value="400" />
                 </div>
                 <div class="field">
-                  <label>Margen Objetivo (%)</label>
-                  <input id="cotMargen" type="number" step="1" min="0" value="25" />
+                  <label>Desgaste / Maniobras / Otros ($)</label>
+                  <input id="cotManiobras" type="number" step="50" min="0" value="500" />
+                </div>
+              </div>
+
+              <div class="section-header" style="margin-top: 8px;">
+                <h3>3. Viaje Redondo (Regreso a Base) y Margen</h3>
+              </div>
+
+              <div class="field">
+                <label style="display:flex; align-items:center; gap:8px; color: var(--text); font-weight:600; cursor:pointer;">
+                  <input id="cotRedondo" type="checkbox" checked />
+                  <span>Viaje redondo por defecto (incluir regreso a base aunque sea viaje sencillo)</span>
+                </label>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label>Porcentaje Regreso a Base: <strong id="cotPctRegresoLabel">100%</strong></label>
+                  <input id="cotPctRegreso" type="range" min="0" max="100" step="10" value="100" />
+                </div>
+                <div class="field">
+                  <label>Margen de Utilidad Deseado: <strong id="cotMargenLabel">28%</strong></label>
+                  <input id="cotMargen" type="range" min="0" max="80" step="1" value="28" />
                 </div>
               </div>
 
@@ -1094,8 +1150,8 @@ async function renderCotizador() {
                   </select>
                 </div>
                 <div class="field">
-                  <label>Observaciones / Condiciones</label>
-                  <input id="cotNotas" type="text" placeholder="Tiempo libre de carga/descarga, seguro, etc." />
+                  <label>Condiciones Comerciales / Notas en PDF</label>
+                  <input id="cotNotas" type="text" value="Incluye monitoreo GPS y seguro básico de carga. Tiempo libre de carga/descarga: 4 horas." />
                 </div>
               </div>
 
@@ -1110,7 +1166,7 @@ async function renderCotizador() {
           <div class="card" id="cotResumenCard">
             <div class="section-header">
               <h3>Desglose de Cotización</h3>
-              <span class="pill pill-ok" id="cotBadgeModalidad">Viaje redondo</span>
+              <span class="pill pill-ok" id="cotBadgeModalidad">Regreso a base 100%</span>
             </div>
             <div id="cotDesgloseBody"></div>
           </div>
@@ -1189,29 +1245,37 @@ async function renderCotizador() {
       const fuenteKmEl = document.getElementById("cotFuenteKm");
       const tipoUnidadEl = document.getElementById("cotTipoUnidad");
       const casetasIdaEl = document.getElementById("cotCasetasIda");
+      const sueldoOperadorEl = document.getElementById("cotSueldoOperador");
       const redondoEl = document.getElementById("cotRedondo");
+      const pctRegresoEl = document.getElementById("cotPctRegreso");
+      const pctRegresoLabelEl = document.getElementById("cotPctRegresoLabel");
       const rendimientoEl = document.getElementById("cotRendimiento");
       const dieselEl = document.getElementById("cotDiesel");
       const viaticosEl = document.getElementById("cotViaticos");
       const maniobrasEl = document.getElementById("cotManiobras");
       const margenEl = document.getElementById("cotMargen");
+      const margenLabelEl = document.getElementById("cotMargenLabel");
       const tarifaOverrideEl = document.getElementById("cotTarifaOverride");
       const impuestosEl = document.getElementById("cotImpuestos");
       const notasEl = document.getElementById("cotNotas");
 
       function obtenerParamsActuales() {
         const imp = impuestosEl.value;
+        const redondo = Boolean(redondoEl.checked);
+        const pctReg = redondo ? Number(pctRegresoEl.value ?? 100) : 0;
         return {
           km_ida: Number(kmIdaEl.value || 0),
-          viaje_redondo: redondoEl.value === "true",
+          viaje_redondo: redondo,
+          pct_regreso: pctReg,
           tipo_unidad: tipoUnidadEl.value,
-          rendimiento_kml: Number(rendimientoEl.value || 3.5),
-          precio_diesel: Number(dieselEl.value || 24.5),
+          rendimiento_kml: Number(rendimientoEl.value || 3.2),
+          precio_diesel: Number(dieselEl.value || 25.8),
           casetas_ida: Number(casetasIdaEl.value || 0),
+          sueldo_operador: Number(sueldoOperadorEl.value || 0),
           viaticos: Number(viaticosEl.value || 0),
           maniobras: Number(maniobrasEl.value || 0),
           otros_gastos: 0,
-          margen_pct: Number(margenEl.value || 25),
+          margen_pct: Number(margenEl.value ?? 28),
           tarifa_override: Number(tarifaOverrideEl.value || 0),
           aplica_iva: imp === "iva_ret" || imp === "solo_iva",
           aplica_retencion: imp === "iva_ret"
@@ -1220,12 +1284,18 @@ async function renderCotizador() {
 
       function actualizarDesgloseVisual() {
         const d = calcularDesgloseCotizacion(obtenerParamsActuales());
-        document.getElementById("cotBadgeModalidad").textContent = d.redondo ? "Viaje redondo (x2)" : "Viaje sencillo";
+        pctRegresoLabelEl.textContent = `${d.pctRegreso}%`;
+        margenLabelEl.textContent = `${Number(margenEl.value ?? 28)}%`;
+        document.getElementById("cotBadgeModalidad").textContent = d.redondo
+          ? `Regreso a base (${d.pctRegreso}%)`
+          : "Solo ida";
+
         document.getElementById("cotDesgloseBody").innerHTML = `
           <div class="summary-line"><span>Kilómetros ida / totales</span><strong>${d.kmIda} km / ${d.kmTotales} km</strong></div>
           <div class="summary-line"><span>Combustible estimado (${d.litrosTotales.toFixed(1)} L)</span><strong>${formatoMoneda(d.combustibleTotal)}</strong></div>
-          <div class="summary-line"><span>Casetas estimadas</span><strong>${formatoMoneda(d.casetasTotales)}</strong></div>
-          <div class="summary-line"><span>Viáticos y maniobras</span><strong>${formatoMoneda(d.viaticos + d.maniobras)}</strong></div>
+          <div class="summary-line"><span>Casetas / Peajes estimadas</span><strong>${formatoMoneda(d.casetasTotales)}</strong></div>
+          <div class="summary-line"><span>Sueldo / Comisión Operador</span><strong>${formatoMoneda(d.sueldoOperador)}</strong></div>
+          <div class="summary-line"><span>Viáticos y desgaste / maniobras</span><strong>${formatoMoneda(d.viaticos + d.maniobras)}</strong></div>
           <div class="summary-line"><span>Costo operativo base</span><strong>${formatoMoneda(d.subtotalOperativo)}</strong></div>
           <div class="summary-line"><span>Subtotal flete</span><strong>${formatoMoneda(d.subtotal)}</strong></div>
           <div class="summary-line"><span>IVA (16%)</span><strong>${formatoMoneda(d.iva)}</strong></div>
@@ -1254,7 +1324,9 @@ async function renderCotizador() {
         kmIdaEl,
         tipoUnidadEl,
         casetasIdaEl,
+        sueldoOperadorEl,
         redondoEl,
+        pctRegresoEl,
         rendimientoEl,
         dieselEl,
         viaticosEl,
@@ -1288,10 +1360,12 @@ async function renderCotizador() {
           destino_texto: dest ? dest.etiqueta : cpDestinoEl.value.trim(),
           tipo_unidad: tipoUnidadEl.value,
           viaje_redondo: d.redondo,
+          pct_regreso: d.pctRegreso,
           km_ida: d.kmIda,
           km_totales: d.kmTotales,
           combustible_total: d.combustibleTotal,
           casetas_total: d.casetasTotales,
+          sueldo_operador: d.sueldoOperador,
           viaticos: d.viaticos,
           maniobras: d.maniobras,
           otros_gastos: d.otrosGastos,
@@ -1511,7 +1585,8 @@ async function renderCotizador() {
 
       await renderViajes();
     };
-async function renderFlota() {
+
+    async function renderFlota() {
       const empId = empresaActual.id;
       const [unidadesRes, operadoresRes] = await Promise.all([
         db.from("unidades").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
