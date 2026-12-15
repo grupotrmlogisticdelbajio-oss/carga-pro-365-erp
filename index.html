@@ -1276,8 +1276,6 @@ window.__convertirCotIdx = async (idx) => {
             empresa_id: empresaActual.id,
             cliente_id: item.cliente_id || null,
             unidad_id: item.unidad_id || null,
-            origen: item.origen_texto || item.origen || "",
-            destino: item.destino_texto || item.destino || "",
             ciudad_origen: item.origen_texto || item.origen || "",
             ciudad_destino: item.destino_texto || item.destino || "",
             tarifa_flete: item.subtotal || 0,
@@ -1292,7 +1290,6 @@ window.__convertirCotIdx = async (idx) => {
         }
         alert("Cotización convertida a viaje correctamente.");
       };
-
       window.eliminarCotizacion = async function (id) {
         if (!id) return;
         if (!confirm("¿Seguro que deseas eliminar esta cotización?")) return;
