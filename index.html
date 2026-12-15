@@ -1264,33 +1264,35 @@
           </table>
         </div>
       `;
-window.__descargarCotIdx = (idx, tipo = "cliente") => {
-        const item = cotizacionesCache[idx];
-        if (item) descargarPdfCotizacion(item, tipo);
-      };
 window.__convertirCotIdx = async (idx) => {
-        const item = cotizacionesCache[idx];
-        if (!item) return;
-        const folioViaje = "VJ-" + Date.now().toString().slice(-6);
-        const { error } = await db.from("viajes").insert([
-          {
-            empresa_id: empresaActual.id,
-            folio: folioViaje,
-            cliente_id: item.cliente_id || null,
-            unidad_id: item.unidad_id || null,
-            ciudad_origen: item.origen_texto || item.origen || "",
-            ciudad_destino: item.destino_texto || item.destino || "",
-            tarifa_flete: item.total || item.subtotal || 0,
-            estatus: "Programado",
-            estatus_cobro: "Pendiente"
-          }
-        ]);
-        if (error) {
-          alert("No se pudo convertir a viaje: " + error.message);
-          return;
-        }
-        alert("Cotización convertida a viaje correctamente.");
-      };
+    const item = cotizacionesCache[idx];
+    if (!item) return;
+    const folioViaje = "VJ-" + Date.now().toString().slice(-6);
+    const { error } = await db.from("viajes").insert([
+      {
+        empresa_id: empresaActual.id,
+        folio: folioViaje,
+        cliente_id: item.cliente_id || null,
+        unidad_id: item.unidad_id || null,
+        cp_origen: item.cp_origen || item.origen_cp || "",
+        cp_destino: item.cp_destino) => {
+    const item ="",
+        ciudad_origen: item.origen_texto{
+    const item = "",
+        ciudad_destino: item.destino_texto    const item = cot"",
+        tarifa_flete: item.totalidx) => {
+    const i0,
+        estatus: "Programado",
+        estatus_cobro: "Pendiente"
+      }
+    ]);
+    if (error) {
+      alert("No se pudo convertir a viaje: " + error.message);
+      return;
+    }
+    alert("Cotización convertida a viaje correctamente.");
+  };
+
       window.eliminarCotizacion = async function (id) {
         if (!id) return;
         if (!confirm("¿Seguro que deseas eliminar esta cotización?")) return;
