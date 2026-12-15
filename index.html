@@ -1248,9 +1248,11 @@
                     <td>${c.tipo_unidad || ""}</td>
                     <td>${c.km_totales || c.km_ida || 0} km</td>
                     <td>${formatoMoneda(c.total)}</td>
-                    <td>
-                      <button type="button" class="btn btn-secondary btn-sm" onclick="window.__descargarCotIdx(${idx}, 'cliente')">PDF Cliente</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="window.__descargarCotIdx(${idx}, 'interno')">PDF Int.</button>                      <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarCotizacion(${c.id})">Borrar</button>
+                    <td>                  
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.__descargarCotIdx(${idx}, 'interno')">PDF Int.</button> <button type="button" class="btn btn-secondary btn-sm" onclick="window.__descargarCotIdx(${idx}, 'cliente')">PDF Cliente</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.__convertirCotIdx(${idx})">A Viaje</button>                     
+
+<button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarCotizacion(${c.id})">Borrar</button>
                     </td>
                   </tr>
                 `
@@ -1266,6 +1268,31 @@ window.__descargarCotIdx = (idx, tipo = "cliente") => {
         const item = cotizacionesCache[idx];
         if (item) descargarPdfCotizacion(item, tipo);
       };
+window.__convertirCotIdx = async (idx) => {
+        const item = cotizacionesCache[idx];
+        if (!item) return;
+        const { error } = await db.from("viajes").insert([
+          {
+            empresa_id: empresaActual.id,
+            cliente_id: item.cliente_id || null,
+            unidad_id: item.unidad_id || null,
+            origen: item.origen_texto || item.origen || "",
+            destino: item.destino_texto || item.destino || "",
+            ciudad_origen: item.origen_texto || item.origen || "",
+            ciudad_destino: item.destino_texto || item.destino || "",
+            tarifa_flete: item.subtotal || 0,
+            ingreso: item.total || item.subtotal || 0,
+            estatus: "Programado",
+            estatus_cobro: "Pendiente"
+          }
+        ]);
+        if (error) {
+          alert("No se pudo convertir a viaje: " + error.message);
+          return;
+        }
+        alert("Cotización convertida a viaje correctamente.");
+      };
+
       window.eliminarCotizacion = async function (id) {
         if (!id) return;
         if (!confirm("¿Seguro que deseas eliminar esta cotización?")) return;
