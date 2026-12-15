@@ -1271,9 +1271,11 @@ window.__descargarCotIdx = (idx, tipo = "cliente") => {
 window.__convertirCotIdx = async (idx) => {
         const item = cotizacionesCache[idx];
         if (!item) return;
+        const folioViaje = "VJ-" + Date.now().toString().slice(-6);
         const { error } = await db.from("viajes").insert([
           {
             empresa_id: empresaActual.id,
+            folio: folioViaje,
             cliente_id: item.cliente_id || null,
             unidad_id: item.unidad_id || null,
             ciudad_origen: item.origen_texto || item.origen || "",
