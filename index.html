@@ -1480,21 +1480,21 @@ window.__convertirCotIdx = async (idx) => {
     document.getElementById("btnPdfInterno").addEventListener("click", () => {
       descargarPdfCotizacion(construirObjetoCotizacion(), "interno");
     });
-      document.getElementById("btnConvertirViaje").addEventListener("click", async () => {
+     document.getElementById("btnConvertirViaje").addEventListener("click", async () => {
         const cot = construirObjetoCotizacion();
         const clienteId = document.getElementById("cotClienteId").value || null;
         const unidadId = document.getElementById("cotUnidadId").value || null;
         const { error } = await db.from("viajes").insert([
           {
             empresa_id: empresaActual.id,
+            folio: "VJ-" + Date.now().toString().slice(-6),
             cliente_id: clienteId,
             unidad_id: unidadId,
-            origen: cot.origen_texto,
-            destino: cot.destino_texto,
-            ingreso: cot.total,
-            costo: cot.subtotalOperativo,
-            utilidad: cot.utilidad,
-            estatus: "Programado"
+            ciudad_origen: cot.origen_texto || "",
+            ciudad_destino: cot.destino_texto || "",
+            tarifa_flete: cot.total || cot.subtotal || 0,
+            estatus: "Programado",
+            estatus_cobro: "Pendiente"
           }
         ]);
         if (error) {
@@ -1504,7 +1504,6 @@ window.__convertirCotIdx = async (idx) => {
         alert("Cotización convertida a viaje correctamente.");
         navegar("viajes");
       });
-
       document.getElementById("cotizadorForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const cot = construirObjetoCotizacion();
