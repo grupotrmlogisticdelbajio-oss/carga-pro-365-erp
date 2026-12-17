@@ -2122,8 +2122,8 @@ window.__convertirCotIdx = async (idx) => {
                 rows.length
                   ? rows
                       .map((m) => {
-                        const fechaTxt = m.fecha_servicio || m.fecha || (m.created_at ? String(m.created_at).slice(0, 10) : "—");
-                        const tipoTxt = (m.tipo_servicio || m.tipo ? `<strong>${m.tipo_servicio || m.tipo}</strong><br>` : "";
+             const fechaTxt = m.fecha_servicio || m.fecha || (m.created_at ? String(m.created_at).slice(0, 10) : "—");
+                const tipoTxt = (m.tipo_servicio || m.tipo ? `<strong>${m.tipo_servicio || m.tipo}</strong><br>` : "";
                         const descTxt = m.servicio || m.descripcion || "";
                         const kmTxt = (m.km_actual || m.proximo_km)
                           ? `${Number(m.km_actual || 0).toLocaleString()} km → ${Number(m.proximo_km || 0).toLocaleString()} km`
