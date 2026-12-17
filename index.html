@@ -2181,6 +2181,7 @@ window.__convertirCotIdx = async (idx) => {
           servicio: descLimpia,
           costo,
           tipo,
+          tipo_servicio: tipo,
           fecha_servicio: fecha,
           km_actual: kmActual,
           proximo_km: proximoKm,
@@ -2196,6 +2197,7 @@ window.__convertirCotIdx = async (idx) => {
             empresa_id: empId,
             unidad: selectUni.value,
             servicio: servicioDetallado,
+            tipo_servicio: tipo,
             costo
           };
           if (unidadId) payloadBase.unidad_id = unidadId;
@@ -2234,6 +2236,7 @@ window.__convertirCotIdx = async (idx) => {
 
       await renderMantenimiento();
     };
+
     async function renderCartaPorte() {
       const empId = empresaActual.id;
       const [viajesRes, clientesRes, unidadesRes, operadoresRes] = await Promise.all([
