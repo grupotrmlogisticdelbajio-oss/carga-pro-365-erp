@@ -1545,170 +1545,718 @@ if (gastosAdminPctEl) {
 
       actualizarDesgloseVisual();
     }
+async function renderViajes() {
+  const empId = empresaActual.id;
+  const hoyIso = new Date().toISOString().slice(0, 10);
 
-    async function renderViajes() {
-      const empId = empresaActual.id;
-      const [viajesRes, clientesRes, unidadesRes] = await Promise.all([
-        db.from("viajes").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
-        db.from("clientes").select("*").eq("empresa_id", empId),
-        db.from("unidades").select("*").eq("empresa_id", empId)
-      ]);
+  const [viajesRes, clientesRes, unidadesRes, operadoresRes, gastosRes] = await Promise.all([
+    db.from("viajes").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
+    db.from("clientes").select("*").eq("empresa_id", empId),
+    db.from("unidades").select("*").eq("empresa_id", empId),
+    db.from("operadores").select("*").eq("empresa_id", empId),
+    db.from("gastos_viaje").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
+  ]);
 
-      const rows = viajesRes.data || [];
-      const clientes = clientesRes.data || [];
-      const unidades = unidadesRes.data || [];
+  if (viajesRes.error) {
+    mainContent.innerHTML = `<div class="card"><p>Error al cargar viajes: ${viajesRes.message}</p></div>`;
+    return;
+  }
 
-      mainContent.innerHTML = `
-        <div class="card">
-          <div class="section-header">
-            <h3>Registrar Nuevo Viaje</h3>
+  const viajes = viajesRes.data || [];
+  const clientes = clientesRes.data || [];
+  const unidades = unidadesRes.data || [];
+  const operadores = operadoresRes.data || [];
+  const gastos = gastosRes.data || [];
+
+  const mapCli = Object.fromEntries(clientes.map((c) => [c.id, c.razon_social || c.nombre || `Cliente #${c.id}`]));
+  const mapUni = Object.fromEntries(
+    unidades.map((u) => [u.id, `${u.economico || "Unidad"} (${u.placas || "S/P"})`])
+  );
+  const mapOpe = Object.fromEntries(operadores.map((o) => [o.id, o.nombre_completo || o.nombre || `Operador #${o.id}`]));
+  const mapViajeFolio = Object.fromEntries(viajes.map((v) => [v.id, v.folio || `Viaje #${v.id}`]));
+
+  const gastosPorViaje = {};
+  for (const g of gastos) {
+    const vid = g.viaje_id;
+    gastosPorViaje[vid] = (gastosPorViaje[vid] || 0) + Number(g.monto || 0);
+  }
+
+  const totalIngresos = viajes.reduce((acc, v) => acc + Number(v.tarifa_flete || 0), 0);
+  const totalGastosOp = gastos.reduce((acc, g) => acc + Number(g.monto || 0), 0);
+  const utilidadGlobal = totalIngresos - totalGastosOp;
+
+  let totalFacturado = 0;
+  let totalCobrado = 0;
+  let totalPendiente = 0;
+  let totalVencido = 0;
+
+  const filasCobranza = viajes.map((v) => {
+    const montoTotal = Number(v.tarifa_flete || 0);
+    const cobrado = Number(v.monto_cobrado || 0);
+    const saldo = Math.max(montoTotal - cobrado, 0);
+    const estBase = v.estatus_cobro || "Pendiente";
+    const fVenc = v.fecha_vencimiento_pago ? String(v.fecha_vencimiento_pago).slice(0, 10) : "";
+    const estVisual = estBase !== "Cobrado" && saldo > 0 && fVenc && hoyIso > fVenc ? "Vencido" : estBase;
+
+    totalFacturado += montoTotal;
+    totalCobrado += cobrado;
+    totalPendiente += saldo;
+    if (estVisual === "Vencido") totalVencido += saldo;
+
+    return {
+      ...v,
+      clienteNombre: mapCli[v.cliente_id] || "-",
+      rutaTexto: `${v.ciudad_origen || "-"} -> ${v.ciudad_destino || "-"}`,
+      fVenc,
+      estVisual,
+      saldo,
+    };
+  });
+
+  const now = new Date();
+  const folioDefault = `V-${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
+
+  mainContent.innerHTML = `
+    <div class="card">
+      <div class="section-header">
+        <div>
+          <h3>Control de Viajes, Gastos y Cobranza</h3>
+          <p class="muted">Operación, utilidad neta y cobranza por viaje de <strong>${empresaActual.nombre_comercial || "tu empresa"}</strong>.</p>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+        <button type="button" class="btn via-tab-btn active" data-via-tab="programar">Programar Nuevo Viaje</button>
+        <button type="button" class="btn via-tab-btn" data-via-tab="gastos">Registrar Gastos en Ruta</button>
+        <button type="button" class="btn via-tab-btn" data-via-tab="rentabilidad">Rentabilidad y Estatus</button>
+        <button type="button" class="btn via-tab-btn" data-via-tab="cobranza">Cobranza y Facturas</button>
+      </div>
+
+      <!-- TAB 1: PROGRAMAR NUEVO VIAJE -->
+      <div id="viaTab-programar" class="via-tab-panel">
+        ${
+          !(clientes.length && unidades.length && operadores.length)
+            ? `<div class="alert">Registra primero al menos 1 Cliente, 1 Unidad y 1 Operador en tu cuenta.</div>`
+            : `
+          <div class="field" style="margin-bottom:14px;">
+            <label>Copiar gastos base de una ruta anterior (Opcional)</label>
+            <select id="viaPlantillaId">
+              <option value="">Ninguna (capturar gastos desde cero)</option>
+              ${viajes
+                .map(
+                  (vp) =>
+                    `<option value="${vp.id}">${vp.folio || ""} | ${vp.ciudad_origen || ""} -> ${vp.ciudad_destino || ""}</option>`
+                )
+                .join("")}
+            </select>
           </div>
-          <form id="nuevoViajeForm">
+
+          <form id="viaFormNuevo">
             <div class="grid-3">
               <div class="field">
-                <label>Origen</label>
-                <input id="viajeOrigen" type="text" placeholder="Ej. Celaya, Gto." required />
+                <label>Folio de Viaje*</label>
+                <input id="viaFolio" type="text" value="${folioDefault}" required />
               </div>
               <div class="field">
-                <label>Destino</label>
-                <input id="viajeDestino" type="text" placeholder="Ej. Monterrey, N.L." required />
+                <label>Cliente*</label>
+                <select id="viaClienteId" required>
+                  ${clientes.map((c) => `<option value="${c.id}">${mapCli[c.id]}</option>`).join("")}
+                </select>
               </div>
               <div class="field">
-                <label>Estatus</label>
-                <select id="viajeEstatus">
+                <label>Unidad Asignada*</label>
+                <select id="viaUnidadId" required>
+                  ${unidades.map((u) => `<option value="${u.id}">${mapUni[u.id]}</option>`).join("")}
+                </select>
+              </div>
+
+              <div class="field">
+                <label>Operador Asignado*</label>
+                <select id="viaOperadorId" required>
+                  ${operadores.map((o) => `<option value="${o.id}">${mapOpe[o.id]}</option>`).join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label>CP Origen (5 dígitos)*</label>
+                <input id="viaCpOrigen" type="text" maxlength="5" placeholder="Ej. 38010" required />
+              </div>
+              <div class="field">
+                <label>Ciudad / Estado Origen*</label>
+                <input id="viaCdOrigen" type="text" placeholder="Ej. Celaya, Gto." required />
+              </div>
+
+              <div class="field">
+                <label>CP Destino (5 dígitos)*</label>
+                <input id="viaCpDestino" type="text" maxlength="5" placeholder="Ej. 37560" required />
+              </div>
+              <div class="field">
+                <label>Ciudad / Estado Destino*</label>
+                <input id="viaCdDestino" type="text" placeholder="Ej. León, Gto." required />
+              </div>
+              <div class="field">
+                <label>Descripción de Mercancía*</label>
+                <input id="viaMercancia" type="text" placeholder="Ej. Autopartes / Carga general" required />
+              </div>
+
+              <div class="field">
+                <label>Peso estimado (kg)</label>
+                <input id="viaPeso" type="number" min="0" step="100" value="0" />
+              </div>
+              <div class="field">
+                <label>Tarifa Cobrada al Cliente ($ MXN sin IVA)*</label>
+                <input id="viaTarifa" type="number" min="0" step="500" value="0" required />
+              </div>
+              <div class="field">
+                <label>Estatus inicial</label>
+                <select id="viaEstatusIni">
                   <option value="Programado" selected>Programado</option>
                   <option value="En ruta">En ruta</option>
                   <option value="Entregado">Entregado</option>
-                  <option value="Liquidado">Liquidado</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label>Condición de Cobro (Días de Crédito)</label>
+                <select id="viaDiasCred">
+                  <option value="0">0</option>
+                  <option value="8">8</option>
+                  <option value="15" selected>15</option>
+                  <option value="30">30</option>
+                  <option value="45">45</option>
+                  <option value="60">60</option>
                 </select>
               </div>
             </div>
 
-            <div class="grid-3">
-              <div class="field">
-                <label>Ingreso ($)</label>
-                <input id="viajeIngreso" type="number" step="0.01" min="0" value="0" required />
-              </div>
-              <div class="field">
-                <label>Costo ($)</label>
-                <input id="viajeCosto" type="number" step="0.01" min="0" value="0" required />
-              </div>
-              <div class="field">
-                <label>Utilidad ($ opcional — se calcula solo si va en 0)</label>
-                <input id="viajeUtilidad" type="number" step="0.01" value="0" />
-              </div>
+            <div style="margin-top:14px;">
+              <button type="submit" class="btn btn-primary">Crear Viaje</button>
             </div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label>Cliente (opcional)</label>
-                <select id="viajeClienteId">
-                  <option value="">— Sin cliente —</option>
-                  ${clientes.map((c) => `<option value="${c.id}">${c.razon_social || c.nombre || c.rfc || "Cliente #" + c.id}</option>`).join("")}
-                </select>
-              </div>
-              <div class="field">
-                <label>Unidad (opcional)</label>
-                <select id="viajeUnidadId">
-                  <option value="">— Sin unidad —</option>
-                  ${unidades.map((u) => `<option value="${u.id}">${u.unidad || u.numero_economico || u.placa || "Unidad #" + u.id}</option>`).join("")}
-                </select>
-              </div>
-            </div>
-
-            <button type="submit" class="btn">Guardar Viaje</button>
           </form>
+        `
+        }
+      </div>
+
+      <!-- TAB 2: REGISTRAR GASTOS EN RUTA -->
+      <div id="viaTab-gastos" class="via-tab-panel" style="display:none;">
+        ${
+          !viajes.length
+            ? `<p class="muted">Aún no hay viajes registrados para cargarles gastos.</p>`
+            : `
+          <div class="grid-2">
+            <div class="card">
+              <h4>Agregar Gasto</h4>
+              <form id="viaFormGasto">
+                <div class="field">
+                  <label>Selecciona el Viaje*</label>
+                  <select id="gasViajeId" required>
+                    ${viajes
+                      .map(
+                        (v) =>
+                          `<option value="${v.id}">${v.folio || ""} | ${v.ciudad_origen || ""} -> ${v.ciudad_destino || ""}</option>`
+                      )
+                      .join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Concepto*</label>
+                  <select id="gasConcepto" required>
+                    <option value="Diesel / Combustible">Diesel / Combustible</option>
+                    <option value="Casetas / TAG">Casetas / TAG</option>
+                    <option value="Viáticos / Alimentos">Viáticos / Alimentos</option>
+                    <option value="Sueldo / Comisión Operador">Sueldo / Comisión Operador</option>
+                    <option value="Maniobras">Maniobras</option>
+                    <option value="Talachas / Reparación">Talachas / Reparación</option>
+                    <option value="Otro">Otro</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Monto ($ MXN)*</label>
+                  <input id="gasMonto" type="number" min="0" step="100" value="0" required />
+                </div>
+                <div class="field">
+                  <label>Método de Pago</label>
+                  <select id="gasMetodo">
+                    <option value="Tarjeta Combustible">Tarjeta Combustible</option>
+                    <option value="TAG Electrónico">TAG Electrónico</option>
+                    <option value="Efectivo / Anticipo">Efectivo / Anticipo</option>
+                    <option value="Transferencia">Transferencia</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Notas / No. de Ticket</label>
+                  <input id="gasNotas" type="text" placeholder="Opcional" />
+                </div>
+                <button type="submit" class="btn btn-primary">Registrar Gasto</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h4>Historial de Gastos Registrados</h4>
+                <select id="gasFiltroViaje" style="max-width:260px;">
+                  <option value="">Todos los viajes</option>
+                  ${viajes
+                    .map(
+                      (v) =>
+                        `<option value="${v.id}">${v.folio || ""} | ${v.ciudad_origen || ""} -> ${v.ciudad_destino || ""}</option>`
+                    )
+                    .join("")}
+                </select>
+              </div>
+              <div style="overflow-x:auto;">
+                <table class="table" id="tablaGastosRuta">
+                  <thead>
+                    <tr>
+                      <th>Folio Viaje</th>
+                      <th>Concepto</th>
+                      <th>Monto ($)</th>
+                      <th>Método</th>
+                      <th>Notas</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${gastos
+                      .map(
+                        (g) => `
+                      <tr data-gasto-id="${g.id}">
+                        <td>${mapViajeFolio[g.viaje_id] || "-"}</td>
+                        <td>
+                          <select class="gas-edit-concepto">
+                            ${[
+                              "Diesel / Combustible",
+                              "Casetas / TAG",
+                              "Viáticos / Alimentos",
+                              "Sueldo / Comisión Operador",
+                              "Maniobras",
+                              "Talachas / Reparación",
+                              "Otro",
+                            ]
+                              .map((op) => `<option value="${op}" ${g.concepto === op ? "selected" : ""}>${op}</option>`)
+                              .join("")}
+                          </select>
+                        </td>
+                        <td><input class="gas-edit-monto" type="number" step="0.01" value="${Number(g.monto || 0)}" style="width:110px;" /></td>
+                        <td>
+                          <select class="gas-edit-metodo">
+                            ${["Tarjeta Combustible", "TAG Electrónico", "Efectivo / Anticipo", "Transferencia"]
+                              .map((m) => `<option value="${m}" ${g.metodo_pago === m ? "selected" : ""}>${m}</option>`)
+                              .join("")}
+                          </select>
+                        </td>
+                        <td><input class="gas-edit-notas" type="text" value="${g.notas || ""}" /></td>
+                        <td style="white-space:nowrap;">
+                          <button type="button" class="btn btn-primary" onclick="window.guardarGastoFila(${g.id})">Guardar</button>
+                          <button type="button" class="btn btn-danger" onclick="window.eliminarGastoFila(${g.id})">Eliminar</button>
+                        </td>
+                      </tr>
+                    `
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `
+        }
+      </div>
+
+      <!-- TAB 3: RENTABILIDAD Y ESTATUS -->
+      <div id="viaTab-rentabilidad" class="via-tab-panel" style="display:none;">
+        <div class="grid-3" style="margin-bottom:16px;">
+          <div class="card">
+            <div class="muted">Ingresos Totales</div>
+            <h3>$${totalIngresos.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+          </div>
+          <div class="card">
+            <div class="muted">Gastos Operativos</div>
+            <h3>$${totalGastosOp.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+          </div>
+          <div class="card">
+            <div class="muted">Utilidad Neta Global</div>
+            <h3>$${utilidadGlobal.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+          </div>
         </div>
 
-        <div class="card">
-          <div class="section-header">
-            <h3>Viajes y Rentabilidad</h3>
+        ${
+          !viajes.length
+            ? `<p class="muted">Registra tu primer viaje para ver el tablero de rentabilidad.</p>`
+            : `
+          <div style="overflow-x:auto;">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Folio</th>
+                  <th>Estatus</th>
+                  <th>Cliente</th>
+                  <th>Unidad</th>
+                  <th>Ruta</th>
+                  <th>Ingreso ($)</th>
+                  <th>Gastos ($)</th>
+                  <th>Utilidad Neta ($)</th>
+                  <th>Margen (%)</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${viajes
+                  .map((v) => {
+                    const ing = Number(v.tarifa_flete || 0);
+                    const gasV = Number(gastosPorViaje[v.id] || 0);
+                    const uti = ing - gasV;
+                    const mar = ing > 0 ? ((uti / ing) * 100).toFixed(1) : "0.0";
+                    return `
+                    <tr data-rent-id="${v.id}">
+                      <td>${v.folio || "-"}</td>
+                      <td>
+                        <select class="rent-estatus-sel">
+                          ${["Programado", "En ruta", "Entregado", "Cancelado"]
+                            .map((stOpt) => `<option value="${stOpt}" ${v.estatus === stOpt ? "selected" : ""}>${stOpt}</option>`)
+                            .join("")}
+                        </select>
+                      </td>
+                      <td>${mapCli[v.cliente_id] || "-"}</td>
+                      <td>${mapUni[v.unidad_id] || "-"}</td>
+                      <td>${v.ciudad_origen || "-"} -> ${v.ciudad_destino || "-"}</td>
+                      <td>$${ing.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td>$${gasV.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td>$${uti.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td>${mar}%</td>
+                      <td style="white-space:nowrap;">
+                        <button type="button" class="btn btn-primary" onclick="window.guardarEstatusViaje(${v.id})">Guardar</button>
+                        <button type="button" class="btn btn-danger" onclick="window.eliminarViaje(${v.id})">Borrar</button>
+                      </td>
+                    </tr>
+                  `;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Ruta</th>
-                <th>Ingreso</th>
-                <th>Costo</th>
-                <th>Utilidad</th>
-                <th>Estatus</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                rows.length
-                  ? rows
-                      .map(
-                        (v) => `
-                  <tr>
-                    <td>${v.origen || v.ciudad_origen || ""} → ${v.destino || v.ciudad_destino || ""}</td>
-                    <td>${formatoMoneda(v.ingreso || v.tarifa_flete)}</td>
-                    <td>${formatoMoneda(v.costo)}</td>
-                    <td>${formatoMoneda(v.utilidad)}</td>
-                    <td><span class="pill">${v.estatus || "Activo"}</span></td>
+        `
+        }
+      </div>
+
+      <!-- TAB 4: COBRANZA Y FACTURAS -->
+      <div id="viaTab-cobranza" class="via-tab-panel" style="display:none;">
+        <div class="grid-3" style="margin-bottom:16px;">
+          <div class="card">
+            <div class="muted">Total Fletes ($)</div>
+            <h3>$${totalFacturado.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+          </div>
+          <div class="card">
+            <div class="muted">Total Cobrado ($)</div>
+            <h3>$${totalCobrado.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+          </div>
+          <div class="card">
+            <div class="muted">Saldo por Cobrar / Vencido</div>
+            <h3>$${totalPendiente.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / $${totalVencido.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+          </div>
+        </div>
+
+        <div class="field" style="max-width:260px; margin-bottom:14px;">
+          <label>Filtrar cartera por estatus</label>
+          <select id="cobFiltroEstatus">
+            <option value="Todos">Todos</option>
+            <option value="Pendiente">Pendiente</option>
+            <option value="Parcial">Parcial</option>
+            <option value="Vencido">Vencido</option>
+            <option value="Cobrado">Cobrado</option>
+          </select>
+        </div>
+
+        ${
+          !filasCobranza.length
+            ? `<p class="muted">No hay viajes registrados todavía para gestionar cobranza.</p>`
+            : `
+          <div style="overflow-x:auto;">
+            <table class="table" id="tablaCobranzaViajes">
+              <thead>
+                <tr>
+                  <th>Folio Viaje</th>
+                  <th>Cliente</th>
+                  <th>Ruta</th>
+                  <th>Factura / UUID</th>
+                  <th>Vencimiento</th>
+                  <th>Estatus Cobro</th>
+                  <th>Total ($)</th>
+                  <th>Cobrado ($)</th>
+                  <th>Saldo ($)</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filasCobranza
+                  .map(
+                    (fc) => `
+                  <tr data-cob-id="${fc.id}" data-cob-estatus="${fc.estVisual}" data-cob-total="${Number(fc.tarifa_flete || 0)}">
+                    <td>${fc.folio || "-"}</td>
+                    <td>${fc.clienteNombre}</td>
+                    <td>${fc.rutaTexto}</td>
+                    <td><input class="cob-factura-inp" type="text" value="${fc.folio_factura || ""}" /></td>
+                    <td><input class="cob-venc-inp" type="date" value="${fc.fVenc}" /></td>
                     <td>
-                      <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarViaje(${v.id})">Borrar</button>
+                      <select class="cob-estatus-sel">
+                        ${["Pendiente", "Parcial", "Cobrado", "Vencido"]
+                          .map((ec) => `<option value="${ec}" ${fc.estVisual === ec ? "selected" : ""}>${ec}</option>`)
+                          .join("")}
+                      </select>
                     </td>
+                    <td>$${Number(fc.tarifa_flete || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td><input class="cob-monto-inp" type="number" step="0.01" value="${Number(fc.monto_cobrado || 0)}" style="width:110px;" /></td>
+                    <td>$${fc.saldo.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td><button type="button" class="btn btn-primary" onclick="window.guardarCobranzaFila(${fc.id})">Guardar</button></td>
                   </tr>
                 `
-                      )
-                      .join("")
-                  : `<tr><td colspan="6" style="color:var(--muted);">No hay viajes registrados.</td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `;
-
-      document.getElementById("nuevoViajeForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const ingreso = Number(document.getElementById("viajeIngreso").value || 0);
-        const costo = Number(document.getElementById("viajeCosto").value || 0);
-        const utilInput = Number(document.getElementById("viajeUtilidad").value || 0);
-        const utilidad = utilInput !== 0 ? utilInput : ingreso - costo;
-        const clienteVal = document.getElementById("viajeClienteId").value;
-        const unidadVal = document.getElementById("viajeUnidadId").value;
-
-        const payload = {
-          empresa_id: empId,
-          origen: document.getElementById("viajeOrigen").value.trim(),
-          destino: document.getElementById("viajeDestino").value.trim(),
-          ingreso,
-          costo,
-          utilidad,
-          estatus: document.getElementById("viajeEstatus").value
-        };
-        if (clienteVal) payload.cliente_id = clienteVal;
-        if (unidadVal) payload.unidad_id = unidadVal;
-
-        const { error } = await db.from("viajes").insert([payload]);
-        if (error) {
-          alert("Error al guardar viaje: " + error.message);
-          return;
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        `
         }
-        alert("Viaje guardado correctamente.");
-        renderViajes();
+      </div>
+    </div>
+  `;
+
+  // Cambio de pestañas internas
+  document.querySelectorAll(".via-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.viaTab;
+      document.querySelectorAll(".via-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.viaTab === target));
+      document.querySelectorAll(".via-tab-panel").forEach((p) => {
+        p.style.display = p.id === `viaTab-${target}` ? "" : "none";
       });
-    }
+    });
+  });
 
-    window.eliminarViaje = async function (id) {
-      if (!id) return;
-      if (!confirm("¿Seguro que deseas eliminar este viaje?")) return;
+  // Alta de viaje + copia opcional de gastos base
+  const formNuevo = document.getElementById("viaFormNuevo");
+  if (formNuevo) {
+    formNuevo.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const folioVal = (document.getElementById("viaFolio")?.value || "").trim().toUpperCase();
+      const cpO = (document.getElementById("viaCpOrigen")?.value || "").trim();
+      const cpD = (document.getElementById("viaCpDestino")?.value || "").trim();
+      const cdO = (document.getElementById("viaCdOrigen")?.value || "").trim();
+      const cdD = (document.getElementById("viaCdDestino")?.value || "").trim();
+      const mercVal = (document.getElementById("viaMercancia")?.value || "").trim();
+      const pesoVal = Number(document.getElementById("viaPeso")?.value || 0);
+      const tarifaVal = Number(document.getElementById("viaTarifa")?.value || 0);
+      const estIni = document.getElementById("viaEstatusIni")?.value || "Programado";
+      const diasCred = Number(document.getElementById("viaDiasCred")?.value || 15);
+      const plantillaId = document.getElementById("viaPlantillaId")?.value || "";
 
-      const { error } = await db
-        .from("viajes")
-        .delete()
-        .eq("id", id)
-        .eq("empresa_id", empresaActual.id);
-
-      if (error) {
-        alert("Error al eliminar viaje: " + error.message);
+      if (!folioVal || cpO.length !== 5 || !/^\d{5}$/.test(cpO) || cpD.length !== 5 || !/^\d{5}$/.test(cpD) || !cdO || !cdD || tarifaVal <= 0) {
+        alert("Verifica Folio, Ciudades, CPs numéricos de 5 dígitos y una Tarifa mayor a $0.");
         return;
       }
 
+      const fechaVenc = new Date(Date.now() + diasCred * 86400000).toISOString().slice(0, 10);
+      const { data: insertedViaje, error } = await db
+        .from("viajes")
+        .insert([
+          {
+            empresa_id: empId,
+            folio: folioVal,
+            cliente_id: Number(document.getElementById("viaClienteId")?.value),
+            unidad_id: Number(document.getElementById("viaUnidadId")?.value),
+            operador_id: Number(document.getElementById("viaOperadorId")?.value),
+            cp_origen: cpO,
+            ciudad_origen: cdO.replace(/\b\w/g, (l) => l.toUpperCase()),
+            cp_destino: cpD,
+            ciudad_destino: cdD.replace(/\b\w/g, (l) => l.toUpperCase()),
+            mercancia_descripcion: mercVal,
+            peso_kg: pesoVal,
+            tarifa_flete: tarifaVal,
+            estatus: estIni,
+            estatus_cobro: "Pendiente",
+            fecha_vencimiento_pago: fechaVenc,
+            monto_cobrado: 0,
+          },
+        ])
+        .select("id")
+        .single();
+
+      if (error) {
+        alert("Error al guardar viaje: " + error.message);
+        return;
+      }
+
+      if (plantillaId && insertedViaje?.id) {
+        const { data: gAnt } = await db
+          .from("gastos_viaje")
+          .select("concepto, monto, metodo_pago, notas")
+          .eq("viaje_id", Number(plantillaId))
+          .eq("empresa_id", empId);
+
+        if (gAnt && gAnt.length) {
+          const copia = gAnt.map((g) => ({
+            empresa_id: empId,
+            viaje_id: insertedViaje.id,
+            concepto: g.concepto,
+            monto: g.monto,
+            metodo_pago: g.metodo_pago,
+            notas: g.notas ? `Ruta frecuente - ${g.notas}` : "Ruta frecuente",
+          }));
+          await db.from("gastos_viaje").insert(copia);
+        }
+      }
+
+      alert(`Viaje ${folioVal} registrado correctamente.`);
       await renderViajes();
-    };
+    });
+  }
+
+  // Alta de gasto en ruta
+  const formGasto = document.getElementById("viaFormGasto");
+  if (formGasto) {
+    formGasto.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const montoVal = Number(document.getElementById("gasMonto")?.value || 0);
+      if (montoVal <= 0) {
+        alert("El monto debe ser mayor a $0.");
+        return;
+      }
+      const { error } = await db.from("gastos_viaje").insert([
+        {
+          empresa_id: empId,
+          viaje_id: Number(document.getElementById("gasViajeId")?.value),
+          concepto: document.getElementById("gasConcepto")?.value,
+          monto: montoVal,
+          metodo_pago: document.getElementById("gasMetodo")?.value,
+          notas: (document.getElementById("gasNotas")?.value || "").trim(),
+        },
+      ]);
+      if (error) {
+        alert("Error al registrar gasto: " + error.message);
+        return;
+      }
+      alert("Gasto cargado al viaje.");
+      await renderViajes();
+    });
+  }
+
+  // Filtro por viaje en gastos
+  const gasFiltro = document.getElementById("gasFiltroViaje");
+  if (gasFiltro) {
+    gasFiltro.addEventListener("change", () => {
+      const fVal = gasFiltro.value;
+      document.querySelectorAll("#tablaGastosRuta tbody tr").forEach((tr) => {
+        const gid = Number(tr.dataset.gastoId);
+        const gObj = gastos.find((item) => item.id === gid);
+        tr.style.display = !fVal || String(gObj?.viaje_id) === fVal ? "" : "none";
+      });
+    });
+  }
+
+  // Filtro de estatus en cobranza
+  const cobFiltro = document.getElementById("cobFiltroEstatus");
+  if (cobFiltro) {
+    cobFiltro.addEventListener("change", () => {
+      const eVal = cobFiltro.value;
+      document.querySelectorAll("#tablaCobranzaViajes tbody tr").forEach((tr) => {
+        tr.style.display = eVal === "Todos" || tr.dataset.cobEstatus === eVal ? "" : "none";
+      });
+    });
+  }
+
+  window.guardarGastoFila = async function (gastoId) {
+    const tr = document.querySelector(`tr[data-gasto-id="${gastoId}"]`);
+    if (!tr) return;
+    const { error } = await db
+      .from("gastos_viaje")
+      .update({
+        concepto: tr.querySelector(".gas-edit-concepto")?.value,
+        monto: Number(tr.querySelector(".gas-edit-monto")?.value || 0),
+        metodo_pago: tr.querySelector(".gas-edit-metodo")?.value,
+        notas: (tr.querySelector(".gas-edit-notas")?.value || "").trim(),
+      })
+      .eq("id", gastoId)
+      .eq("empresa_id", empId);
+    if (error) {
+      alert("Error al actualizar gasto: " + error.message);
+      return;
+    }
+    alert("Gasto actualizado.");
+    await renderViajes();
+  };
+
+  window.eliminarGastoFila = async function (gastoId) {
+    if (!confirm("¿Seguro que deseas eliminar este gasto?")) return;
+    const { error } = await db.from("gastos_viaje").delete().eq("id", gastoId).eq("empresa_id", empId);
+    if (error) {
+      alert("Error al eliminar gasto: " + error.message);
+      return;
+    }
+    await renderViajes();
+  };
+
+  window.guardarEstatusViaje = async function (viajeId) {
+    const tr = document.querySelector(`tr[data-rent-id="${viajeId}"]`);
+    if (!tr) return;
+    const { error } = await db
+      .from("viajes")
+      .update({ estatus: tr.querySelector(".rent-estatus-sel")?.value })
+      .eq("id", viajeId)
+      .eq("empresa_id", empId);
+    if (error) {
+      alert("Error al actualizar estatus: " + error.message);
+      return;
+    }
+    alert("Estatus operativo de viajes actualizado.");
+    await renderViajes();
+  };
+
+  window.guardarCobranzaFila = async function (viajeId) {
+    const tr = document.querySelector(`tr[data-cob-id="${viajeId}"]`);
+    if (!tr) return;
+    const totR = Number(tr.dataset.cobTotal || 0);
+    let cobR = Number(tr.querySelector(".cob-monto-inp")?.value || 0);
+    let estR = tr.querySelector(".cob-estatus-sel")?.value || "Pendiente";
+
+    if (estR === "Cobrado" && cobR === 0) {
+      cobR = totR;
+    } else if (cobR >= totR && totR > 0) {
+      estR = "Cobrado";
+      cobR = totR;
+    } else if (cobR > 0 && cobR < totR && estR === "Pendiente") {
+      estR = "Parcial";
+    }
+
+    const vencVal = tr.querySelector(".cob-venc-inp")?.value || null;
+    const { error } = await db
+      .from("viajes")
+      .update({
+        folio_factura: (tr.querySelector(".cob-factura-inp")?.value || "").trim(),
+        fecha_vencimiento_pago: vencVal || null,
+        estatus_cobro: estR,
+        monto_cobrado: cobR,
+      })
+      .eq("id", viajeId)
+      .eq("empresa_id", empId);
+
+    if (error) {
+      alert("Error al actualizar cobranza: " + error.message);
+      return;
+    }
+    alert("Estado de cobranza actualizado.");
+    await renderViajes();
+  };
+
+  window.eliminarViaje = async function (id) {
+    if (!id) return;
+    if (!confirm("¿Seguro que deseas eliminar este viaje?")) return;
+    const { error } = await db.from("viajes").delete().eq("id", id).eq("empresa_id", empId);
+    if (error) {
+      alert("Error al eliminar viaje: " + error.message);
+      return;
+    }
+    await renderViajes();
+  };
+}
+   
 
     async function renderFlota() {
       const empId = empresaActual.id;
