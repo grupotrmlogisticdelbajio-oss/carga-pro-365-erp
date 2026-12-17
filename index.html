@@ -2020,6 +2020,8 @@ window.__convertirCotIdx = async (idx) => {
 
     async function renderMantenimiento() {
       const empId = empresaActual.id;
+      const hoyISO = new Date().toISOString().slice(0, 10);
+
       const [mantRes, unidadesRes] = await Promise.all([
         db.from("mantenimientos").select("*").eq("empresa_id", empId).order("id", { ascending: false }),
         db.from("unidades").select("*").eq("empresa_id", empId)
@@ -2028,42 +2030,89 @@ window.__convertirCotIdx = async (idx) => {
       const rows = mantRes.data || [];
       const unidades = unidadesRes.data || [];
 
+      const tiposMantenimiento = [
+        "Preventivo (Afinación / Aceite)",
+        "Correctivo (Mecánica / Frenos / Suspensión)",
+        "Servicio Eléctrico",
+        "Llantas y Alineación",
+        "Verificación Ambiental / Físico-Mecánica",
+        "Hojalatería / Carrocería"
+      ];
+
       mainContent.innerHTML = `
         <div class="card">
-          <div class="section-header"><h3>Registrar Mantenimiento</h3></div>
+          <div class="section-header"><h3>Registrar Orden de Servicio</h3></div>
           <form id="nuevoMantenimientoForm">
             <div class="grid-3">
               <div class="field">
-                <label>Unidad</label>
-                <select id="mantUnidad">
+                <label>Unidad *</label>
+                <select id="mantUnidad" required>
                   <option value="">— Seleccionar unidad —</option>
                   ${unidades.map((u) => {
                     const etiqueta = u.unidad || u.numero_economico || u.economico || u.placa || ("Unidad #" + u.id);
-                    return `<option value="${etiqueta}" data-id="${u.id}">${etiqueta}</option>`;
+                    const kmActual = u.kilometraje || u.km_actual || u.odometro || 0;
+                    return `<option value="${etiqueta}" data-id="${u.id}" data-km="${kmActual}">${etiqueta}</option>`;
                   }).join("")}
                 </select>
               </div>
               <div class="field">
-                <label>Servicio / Descripción</label>
-                <input id="mantServicio" type="text" placeholder="Ej. Cambio de aceite, frenos..." required />
+                <label>Tipo de Mantenimiento *</label>
+                <select id="mantTipo" required>
+                  ${tiposMantenimiento.map((t) => `<option value="${t}">${t}</option>`).join("")}
+                </select>
               </div>
               <div class="field">
-                <label>Costo ($)</label>
-                <input id="mantCosto" type="number" step="0.01" min="0" value="0" />
+                <label>Fecha del Servicio</label>
+                <input id="mantFecha" type="date" value="${hoyISO}" />
               </div>
             </div>
-            <div style="margin-top: 12px;">
-              <button type="submit" class="btn">Guardar Mantenimiento</button>
+
+            <div class="grid-3" style="margin-top: 10px;">
+              <div class="field">
+                <label>Kilometraje actual</label>
+                <input id="mantKmActual" type="number" step="1" min="0" value="0" />
+              </div>
+              <div class="field">
+                <label>Próximo servicio a los (km)</label>
+                <input id="mantProximoKm" type="number" step="1" min="0" value="0" />
+              </div>
+              <div class="field">
+                <label>Costo Total ($ MXN) *</label>
+                <input id="mantCosto" type="number" step="0.01" min="0" value="0" required />
+              </div>
+            </div>
+
+            <div class="grid-3" style="margin-top: 10px;">
+              <div class="field">
+                <label>Taller o Proveedor</label>
+                <input id="mantTaller" type="text" placeholder="Ej. Taller Mecánico Central / Agencia" />
+              </div>
+              <div class="field" style="grid-column: span 2;">
+                <label>Servicio / Descripción / Detalle *</label>
+                <input id="mantServicio" type="text" placeholder="Ej. Cambio de aceite, filtros, balatas..." required />
+              </div>
+            </div>
+
+            <div style="margin-top: 12px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; margin: 0;">
+                <input id="mantEnTaller" type="checkbox" />
+                <span>Marcar unidad actualmente 'En Taller'</span>
+              </label>
+              <button type="submit" class="btn">Guardar Servicio</button>
             </div>
           </form>
         </div>
+
         <div class="card" style="margin-top: 16px;">
-          <div class="section-header"><h3>Historial de Mantenimientos (${rows.length})</h3></div>
+          <div class="section-header"><h3>Bitácora de Mantenimiento (${rows.length})</h3></div>
           <table>
             <thead>
               <tr>
+                <th>Fecha</th>
                 <th>Unidad</th>
-                <th>Servicio / Descripción</th>
+                <th>Tipo / Servicio</th>
+                <th>KM / Próx.</th>
+                <th>Taller</th>
                 <th>Costo</th>
                 <th>Acción</th>
               </tr>
@@ -2072,45 +2121,98 @@ window.__convertirCotIdx = async (idx) => {
               ${
                 rows.length
                   ? rows
-                      .map(
-                        (m) => `
+                      .map((m) => {
+                        const fechaTxt = m.fecha_servicio || m.fecha || (m.created_at ? String(m.created_at).slice(0, 10) : "—");
+                        const tipoTxt = m.tipo ? `<strong>${m.tipo}</strong><br>` : "";
+                        const descTxt = m.servicio || m.descripcion || "";
+                        const kmTxt = (m.km_actual || m.proximo_km)
+                          ? `${Number(m.km_actual || 0).toLocaleString()} km → ${Number(m.proximo_km || 0).toLocaleString()} km`
+                          : "—";
+                        const tallerTxt = m.taller || "—";
+                        return `
                   <tr>
+                    <td>${fechaTxt}</td>
                     <td>${m.unidad || ""}</td>
-                    <td>${m.servicio || m.descripcion || ""}</td>
+                    <td>${tipoTxt}${descTxt}</td>
+                    <td>${kmTxt}</td>
+                    <td>${tallerTxt}</td>
                     <td>${formatoMoneda(m.costo)}</td>
                     <td>
                       <button type="button" class="btn btn-danger btn-sm" onclick="window.eliminarMantenimiento(${m.id})">Borrar</button>
                     </td>
                   </tr>
-                `
-                      )
+                `;
+                      })
                       .join("")
-                  : `<tr><td colspan="4" style="color:var(--muted);">No hay mantenimientos registrados.</td></tr>`
+                  : `<tr><td colspan="7" style="color:var(--muted);">No hay mantenimientos registrados.</td></tr>`
               }
             </tbody>
           </table>
         </div>
       `;
 
+      const selectUni = document.getElementById("mantUnidad");
+      const inputKmActual = document.getElementById("mantKmActual");
+
+      selectUni.addEventListener("change", () => {
+        const kmSugerido = Number(selectUni.selectedOptions[0]?.dataset?.km || 0);
+        if (kmSugerido > 0 && Number(inputKmActual.value || 0) === 0) {
+          inputKmActual.value = kmSugerido;
+        }
+      });
+
       document.getElementById("nuevoMantenimientoForm").addEventListener("submit", async (e) => {
         e.preventDefault();
-        const selectUni = document.getElementById("mantUnidad");
         const unidadId = selectUni.selectedOptions[0]?.dataset?.id || null;
+        const tipo = document.getElementById("mantTipo").value;
+        const fecha = document.getElementById("mantFecha").value || hoyISO;
+        const kmActual = Number(document.getElementById("mantKmActual").value || 0);
+        const proximoKm = Number(document.getElementById("mantProximoKm").value || 0);
+        const costo = Number(document.getElementById("mantCosto").value || 0);
+        const taller = document.getElementById("mantTaller").value.trim();
+        const descLimpia = document.getElementById("mantServicio").value.trim();
+        const marcarEnTaller = document.getElementById("mantEnTaller").checked;
 
-        const payload = {
+        const servicioDetallado = `${descLimpia} [${tipo} | Fecha: ${fecha} | KM: ${kmActual} -> Próx: ${proximoKm}${taller ? " | Taller: " + taller : ""}]`;
+
+        const payloadCompleto = {
           empresa_id: empId,
           unidad: selectUni.value,
-          servicio: document.getElementById("mantServicio").value.trim(),
-          costo: Number(document.getElementById("mantCosto").value || 0)
+          servicio: descLimpia,
+          costo,
+          tipo,
+          fecha_servicio: fecha,
+          km_actual: kmActual,
+          proximo_km: proximoKm,
+          taller: taller || null,
+          en_taller: marcarEnTaller
         };
-        if (unidadId) payload.unidad_id = unidadId;
+        if (unidadId) payloadCompleto.unidad_id = unidadId;
 
-        const { error } = await db.from("mantenimientos").insert([payload]);
+        let { error } = await db.from("mantenimientos").insert([payloadCompleto]);
+
+        if (error) {
+          const payloadBase = {
+            empresa_id: empId,
+            unidad: selectUni.value,
+            servicio: servicioDetallado,
+            costo
+          };
+          if (unidadId) payloadBase.unidad_id = unidadId;
+          const retry = await db.from("mantenimientos").insert([payloadBase]);
+          error = retry.error;
+        }
+
         if (error) {
           alert("Error al guardar mantenimiento: " + error.message);
           return;
         }
-        alert("Mantenimiento guardado correctamente.");
+
+        if (marcarEnTaller && unidadId) {
+          await db.from("unidades").update({ estatus: "En Taller" }).eq("id", unidadId).eq("empresa_id", empId);
+        }
+
+        alert("Orden de servicio guardada correctamente.");
         renderMantenimiento();
       });
     }
@@ -2132,7 +2234,6 @@ window.__convertirCotIdx = async (idx) => {
 
       await renderMantenimiento();
     };
-
     async function renderCartaPorte() {
       const empId = empresaActual.id;
       const [viajesRes, clientesRes, unidadesRes, operadoresRes] = await Promise.all([
