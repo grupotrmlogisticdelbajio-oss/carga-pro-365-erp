@@ -1360,7 +1360,10 @@ window.__convertirCotIdx = async (idx) => {
 
       pctRangeEl.addEventListener("input", () => sincronizarPorcentaje(pctRangeEl.value, false));
       pctNumEl.addEventListener("input", () => sincronizarPorcentaje(pctNumEl.value, true));
-
+if (gastosAdminPctEl) {
+  gastosAdminPctEl.addEventListener("input", actualizarDesgloseVisual);
+  gastosAdminPctEl.addEventListener("change", actualizarDesgloseVisual);
+}
       document.querySelectorAll("[data-pct-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {
           redondoEl.checked = true;
