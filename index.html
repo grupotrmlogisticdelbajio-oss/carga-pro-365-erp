@@ -670,7 +670,7 @@
       const gastosAdminMonto = subtotalOperativo * (gastosAdminPct / 100);
       const costoOperativoTotal = subtotalOperativo + gastosAdminMonto;
 
-      const utilidadEstimada = subtotalOperativo * (margenPct / 100);
+      const utilidadEstimada = costoOperativoTotal * (margenPct / 100);
       const subtotal = Number(params.tarifa_override > 0 ? params.tarifa_override : costoOperativoTotal + utilidadEstimada);
 
       const aplicaIva = params.aplica_iva !== false;
@@ -698,6 +698,10 @@
         costoOperativoBase,
         cargoViajeRedondo,
         subtotalOperativo,
+        subtotalOperativo: costoOperativoTotal,
+        costoOperativoTotal,
+        gastosAdminPct,
+        gastosAdminMonto,
         utilidadEstimada,
         subtotal,
         iva,
