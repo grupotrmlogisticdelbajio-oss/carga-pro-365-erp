@@ -661,21 +661,24 @@
       const viaticos = Number(params.viaticos || 0);
       const maniobras = Number(params.maniobras || 0);
       const otrosGastos = Number(params.otros_gastos || 0);
+      const gastosAdminPct = Math.max(0, Number(params.gastos_admin_pct ?? 8));
       const margenPct = Number(params.margen_pct ?? 28);
 
       const costoOperativoBase = combustibleTotal + casetasTotales + sueldoOperador + viaticos + maniobras + otrosGastos;
       const cargoViajeRedondo = redondo ? costoOperativoBase * (pctRegreso / 100) : 0;
       const subtotalOperativo = costoOperativoBase + cargoViajeRedondo;
+      const gastosAdminMonto = subtotalOperativo * (gastosAdminPct / 100);
+      const costoOperativoTotal = subtotalOperativo + gastosAdminMonto;
 
       const utilidadEstimada = subtotalOperativo * (margenPct / 100);
-      const subtotal = Number(params.tarifa_override > 0 ? params.tarifa_override : subtotalOperativo + utilidadEstimada);
+      const subtotal = Number(params.tarifa_override > 0 ? params.tarifa_override : costoOperativoTotal + utilidadEstimada);
 
       const aplicaIva = params.aplica_iva !== false;
       const aplicaRetencion = Boolean(params.aplica_retencion);
       const iva = aplicaIva ? subtotal * 0.16 : 0;
       const retencion4 = aplicaRetencion ? subtotal * 0.04 : 0;
       const total = subtotal + iva - retencion4;
-      const utilidadNeta = subtotal - subtotalOperativo;
+      const utilidadNeta = subtotal - costoOperativoTotal;
 
       return {
         kmIda,
@@ -1164,7 +1167,7 @@
 
               <div class="grid-2">
                 <div class="field">
-                  <label>Porcentaje de Viaje Redondo (10% a 100%): <strong id="cotPctRegresoLabel">50%</strong></label>
+                  <label>Porcentaje de Viaje Redondo (5% a 100%): <strong id="cotPctRegresoLabel">50%</strong></label>
                   <div style="display:flex; gap:10px; align-items:center;">
                     <input id="cotPctRegresoRange" type="range" min="10" max="100" step="5" value="50" style="flex:1;" />
                     <input id="cotPctRegresoNum" type="number" min="10" max="100" step="1" value="50" style="width:82px;" />
@@ -1338,6 +1341,7 @@ window.__convertirCotIdx = async (idx) => {
       const tarifaOverrideEl = document.getElementById("cotTarifaOverride");
       const impuestosEl = document.getElementById("cotImpuestos");
       const notasEl = document.getElementById("cotNotas");
+      const gastosAdminPctEl = document.getElementById("cotGastosAdminPct");
 
       function sincronizarPorcentaje(valor, desdeNumero = false) {
         const num = Math.max(10, Math.min(100, Number(valor || 50)));
@@ -1375,6 +1379,7 @@ window.__convertirCotIdx = async (idx) => {
           sueldo_operador: Number(sueldoOperadorEl.value || 0),
           viaticos: Number(viaticosEl.value || 0),
           maniobras: Number(maniobrasEl.value || 0),
+          gastos_admin_pct: Math.max(0, Number(gastosAdminPctEl?.value ?? 8)),
           otros_gastos: 0,
           margen_pct: Number(margenEl.value ?? 28),
           tarifa_override: Number(tarifaOverrideEl.value || 0),
