@@ -3158,6 +3158,14 @@ const tipoTxt = (m.tipo_servicio || m.tipo) ? `<strong>${m.tipo_servicio || m.ti
           <div class="section-header">
             <h3>Control de Cobranza y Estatus de Viaje</h3>
           </div>
+   <div class="field" style="max-width: 420px; margin-bottom: 12px;">
+      <label for="claveProdSat">Clave Producto/Servicio SAT</label>
+      <select id="claveProdSat" name="clave_prod_sat">
+        <option value="78101800 - Servicios de transporte de carga">78101800 - Servicios de transporte de carga</option>
+        <option value="78101801 - Servicios de transporte de carga por carretera">78101801 - Servicios de transporte de carga por carretera</option>
+        <option value="78101802 - Servicios de transporte de carga" selected>78101802 - Servicios de transporte de carga</option>
+      </select>
+    </div>
           ${error ? `<div class="alert-item">Error al cargar viajes: ${error.message}</div>` : ""}
           <table>
             <thead>
@@ -3208,10 +3216,37 @@ const tipoTxt = (m.tipo_servicio || m.tipo) ? `<strong>${m.tipo_servicio || m.ti
           return;
         }
         alert("Viaje marcado como Pagado / Liquidado.");
+      const claveProdSeleccionada =
+      document.getElementById("claveProdSat")?.value ||
+      "78101802 - Servicios de transporte de carga";
+    const prodCodeSat = obtenerCodigoProdSat("claveProdSat"); // "78101800" | "78101801" | "78101802"
         renderFacturacion();
       };
     }
+const CLAVES_PROD_SERV_SAT = [
+  "78101800 - Servicios de transporte de carga",
+  "78101801 - Servicios de transporte de carga por carretera",
+  "78101802 - Servicios de transporte de carga",
+];
 
+function poblarClavesSat(selectId = "claveProdSat", valorPorDefecto = "78101802 - Servicios de transporte de carga") {
+  const selectEl = document.getElementById(selectId);
+  if (!selectEl) return;
+
+  selectEl.innerHTML = "";
+  CLAVES_PROD_SERV_SAT.forEach((opcion) => {
+    const opt = document.createElement("option");
+    opt.value = opcion;
+    opt.textContent = opcion;
+    if (opcion === valorPorDefecto) opt.selected = true;
+    selectEl.appendChild(opt);
+  });
+}
+
+function obtenerCodigoProdSat(selectId = "claveProdSat") {
+  const val = document.getElementById(selectId)?.value || "";
+  return val.slice(0, 8).trim();
+}
     function renderConfiguracion() {
       const emp = empresaActual || {};
       mainContent.innerHTML = `
