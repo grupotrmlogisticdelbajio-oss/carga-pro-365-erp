@@ -3508,12 +3508,12 @@ document.addEventListener("click", async (ev) => {
     if (ambEl) ambEl.value = "sandbox";
 
     if (statusBorrarEl) statusBorrarEl.textContent = "PAC borrado.";
-  } catch (err) {
-    if (statusBorrarEl) {
-      statusBorrarEl.textContent = `Error al borrar PAC: ${err?.message || err}`;
-    }
-  }
-});
+ } catch (err) {
+     if (statusBorrarEl) {
+       statusBorrarEl.textContent = `Error al borrar PAC: ${err?.message || err}`;
+     }
+   }
+ });
   </script>
  </body>
 </html>
