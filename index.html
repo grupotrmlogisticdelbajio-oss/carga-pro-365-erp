@@ -3535,7 +3535,7 @@ document.addEventListener("click", async (ev) => {
   }
 });
   </script>
- <script>
+<script>
 (function () {
   function calcularTotalesCP(subtotal) {
     const sub = Number(subtotal) || 0;
@@ -3550,14 +3550,8 @@ document.addEventListener("click", async (ev) => {
       cfdi_version: "4.0",
       tipo_comprobante: "I",
       ambiente: datos.ambiente || "sandbox",
-      emisor: {
-        rfc: datos.rfc_emisor || "",
-        cp_expedicion: datos.cp_expedicion || ""
-      },
-      receptor: {
-        rfc: datos.rfc_receptor || "",
-        cp: datos.cp_receptor || ""
-      },
+      emisor: { rfc: datos.rfc_emisor || "", cp_expedicion: datos.cp_expedicion || "" },
+      receptor: { rfc: datos.rfc_receptor || "", cp: datos.cp_receptor || "" },
       concepto: {
         clave_prod_serv: datos.clave_prod_serv || "78101800",
         subtotal: datos.subtotal,
@@ -3593,24 +3587,7 @@ document.addEventListener("click", async (ev) => {
     };
   }
 
- function esVistaCartaPorteActiva() {
-    const textoVisible = (document.body.innerText || "").toLowerCase();
-    const headings = Array.from(document.querySelectorAll("h1, h2, h3, [data-view], .active"));
-    const coincideHeading = headings.some((el) =>
-      /carta porte/i.test((el.textContent || "").trim())
-    );
-    const navActiva = Array.from(document.querySelectorAll("nav a, nav button, aside a, aside button, .nav-item.active, .active"))
-      .some((el) => /carta porte/i.test((el.textContent || "").trim()));
-
-return Boolean(
-      document.getElementById("btnCalcularPreFactura") ||
-      document.querySelector("#seccion-carta-porte, #cartaPorteView") ||
-      coincideHeading ||
-      navActiva ||
-      textoVisible.includes("carta porte 3.1")
-    );
-  }
-function asegurarContenedorBorradorCP() {
+  function asegurarContenedorBorradorCP() {
     let box = document.getElementById("cpBorradorPanel");
     if (box) return box;
 
@@ -3658,10 +3635,24 @@ function asegurarContenedorBorradorCP() {
     }
     return box;
   }
+
+  function esVistaCartaPorteActiva() {
+    const texto = (document.body.innerText || "").toLowerCase();
+    const navActiva = Array.from(
+      document.querySelectorAll("nav a, nav button, aside a, aside button, .active, [aria-current='page']")
+    ).some((el) => /carta porte/i.test((el.textContent || "").trim()));
+
+    return Boolean(
+      document.getElementById("btnCalcularPreFactura") ||
+      document.querySelector("#seccion-carta-porte, #cartaPorteView") ||
+      navActiva ||
+      texto.includes("resumen fiscal y carta porte 3.1")
+    );
+  }
+
   function sincronizarVisibilidadCP() {
     const box = asegurarContenedorBorradorCP();
-    const visible = esVistaCartaPorteActiva();
-    box.style.display = visible ? "block" : "none";
+    box.style.display = esVistaCartaPorteActiva() ? "block" : "none";
   }
 
   async function guardarCartaPorte(estatusDestino) {
@@ -3677,8 +3668,7 @@ function asegurarContenedorBorradorCP() {
     }
 
     const val = (id) => (document.getElementById(id)?.value || "").trim();
-    const subtotal = Number(val("cpSubtotal")) || 0;
-    const { sub, iva16, ret4, total } = calcularTotalesCP(subtotal);
+    const { sub, iva16, ret4, total } = calcularTotalesCP(Number(val("cpSubtotal")) || 0);
 
     const datos = {
       empresa_id: empresaId,
@@ -3712,7 +3702,6 @@ function asegurarContenedorBorradorCP() {
       if (!datos.placa_vm) faltantes.push("PlacaVM");
       if (datos.distancia_km <= 0) faltantes.push("Distancia km > 0");
       if (datos.subtotal <= 0) faltantes.push("Subtotal > 0");
-
       if (faltantes.length) {
         if (msg) msg.textContent = `Falta para validar: ${faltantes.join(", ")}.`;
         return;
@@ -3750,6 +3739,7 @@ function asegurarContenedorBorradorCP() {
     } else if (ev.target.closest("#btnValidarCP")) {
       await guardarCartaPorte("validado");
     }
+    setTimeout(sincronizarVisibilidadCP, 60);
   });
 
   window.addEventListener("DOMContentLoaded", () => {
@@ -3757,10 +3747,7 @@ function asegurarContenedorBorradorCP() {
     const observer = new MutationObserver(() => sincronizarVisibilidadCP());
     observer.observe(document.body, { childList: true, subtree: true });
   });
-  document.addEventListener("click", () => {
-    setTimeout(sincronizarVisibilidadCP, 60);
-  });
 })();
-</script> 
+</script>
  </body>
 </html>
