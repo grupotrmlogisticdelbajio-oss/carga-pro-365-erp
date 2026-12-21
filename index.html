@@ -3449,46 +3449,36 @@ if (selectPacEl) {
   actualizarCamposPac();
   selectPacEl.addEventListener("change", actualizarCamposPac);
 }
-
 document.getElementById("configPacForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-
   const statusEl = document.getElementById("estadoConexionPacMsg");
-  const pacProveedor = document.getElementById("cfgPacProv").value.trim();
-  const pacUrl = document.getElementById("cfgPacUrl").value.trim();
-  const ambiente = document.getElementById("cfgPacAmbiente")?.value || "sandbox";
+  const proveedor = document.getElementById("cfgPacProv")?.value || "Facturapi";
+  const ambiente = document.getElementById("cfgPacAmb")?.value || "sandbox";
+  const pacUrl = document.getElementById("cfgPacUrl")?.value.trim() || "";
   const apiKey = document.getElementById("cfgPacApiKey")?.value.trim() || "";
   const usuarioApi = document.getElementById("cfgPacUser")?.value.trim() || "";
   const passwordApi = document.getElementById("cfgPacPass")?.value || "";
-  const cerFile = document.getElementById("csdCerFile")?.files?.[0] || null;
-  const keyFile = document.getElementById("csdKeyFile")?.files?.[0] || null;
-  const keyPassword = document.getElementById("csdKeyPassword")?.value || "";
+  const cerFile = document.getElementById("csdCerFile")?.files?.[0];
+  const keyFile = document.getElementById("csdKeyFile")?.files?.[0];
+  const keyPassword = document.getElementById("csdKeyPass")?.value || "";
 
-  // 1. Guardar solo metadatos no sensibles en Supabase
-  const payload = {
-    pac_proveedor: pacProveedor,
+  const { error: errP } = await updateSeguroEmpresa(emp.id, {
+    pac_proveedor: proveedor,
+    pac_ambiente: ambiente,
     pac_url: pacUrl
-  };
-  const { error: errP } = await updateSeguroEmpresa(emp.id, payload);
+  });
+
   if (errP) {
     alert("Error al guardar PAC: " + errP.message);
     return;
   }
 
-  // 2. Si hay credenciales o CSD, reenviar directo al puente (sin guardarlos en Supabase)
-  const tieneCredenciales = Boolean(apiKey || usuarioApi || passwordApi || cerFile || keyFile || keyPassword);
-  if (tieneCredenciales) {
-    if (!PAC_BRIDGE_URL) {
-      if (statusEl) {
-        statusEl.textContent = "PAC guardado. Falta configurar PAC_BRIDGE_URL para enviar API Key / CSD directo sin guardar secretos.";
-      }
-      alert("PAC guardado. Conecta tu Edge Function puente para enlazar API Key / CSD.");
-      return;
-    }
+  empresaActual = { ...empresaActual, pac_proveedor: proveedor, pac_ambiente: ambiente, pac_url: pacUrl };
 
+  if (typeof PAC_BRIDGE_URL === "string" && PAC_BRIDGE_URL.trim()) {
     const fd = new FormData();
-    fd.append("empresa_id", String(emp.id || ""));
-    fd.append("proveedor_pac", pacProveedor);
+    fd.append("empresa_id", String(emp.id));
+    fd.append("pac_proveedor", proveedor);
     fd.append("ambiente", ambiente);
     fd.append("pac_url", pacUrl);
     if (apiKey) fd.append("api_key", apiKey);
@@ -3499,17 +3489,18 @@ document.getElementById("configPacForm").addEventListener("submit", async (e) =>
     if (keyPassword) fd.append("key_password", keyPassword);
 
     const res = await fetch(PAC_BRIDGE_URL, { method: "POST", body: fd });
-    ["cfgPacApiKey", "cfgPacPass", "csdCerFile", "csdKeyFile", "csdKeyPassword"].forEach((id) => {
+    ["cfgPacApiKey", "cfgPacPass", "csdCerFile", "csdKeyFile", "csdKeyPass"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.value = "";
     });
 
     if (!res.ok) {
-      if (statusEl) statusEl.textContent = "PAC guardado, pero falló el envío directo al proveedor.";
+      if (statusEl) statusEl.textContent = "PAC guardado, pero falló el enlace directo con el proveedor.";
       alert("PAC guardado, pero falló el enlace directo con el proveedor.");
       return;
     }
-    if (statusEl) statusEl.textContent = "PAC guardado y enlazado vía puente directo (sin guardar contraseñas ni CSD).";
+
+    if (statusEl) statusEl.textContent = "PAC guardado y enlazado vía puente (sin guardar CSD).";
     alert("PAC guardado y enlazado.");
     return;
   }
