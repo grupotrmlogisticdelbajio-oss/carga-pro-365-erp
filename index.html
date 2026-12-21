@@ -3403,22 +3403,122 @@ function obtenerCodigoProdSat(selectId = "claveProdSat") {
           `${empresaActual.nombre_comercial || empresaActual.nombre || "Empresa"} · ${empresaActual.plan || "Plan"}`;
         alert("Datos fiscales guardados.");
       });
+       const PAC_CONFIG = {
+  "Facturapi":        { modo: "apikey",   labelKey: "API Key de Facturapi (sk_test_ / sk_live_)", pideOrg: true },
+  "SW SmarterWeb":    { modo: "apikey",   labelKey: "Token API SW SmarterWeb", pideOrg: false },
+  "Facturador.com":   { modo: "apikey",   labelKey: "API Key / Token", pideOrg: false },
+  "Alegra":           { modo: "apikey",   labelKey: "Token API Alegra", pideOrg: false },
+  "Bind ERP":         { modo: "apikey",   labelKey: "API Key Bind ERP", pideOrg: false },
+  "CONTPAQi":         { modo: "conector", labelKey: "Token / URL del Conector CONTPAQi", pideOrg: true },
+  "Aspel":            { modo: "conector", labelKey: "Token / URL del Conector Siigo Aspel", pideOrg: true },
+  "EDICOM":           { modo: "conector", labelKey: "Endpoint / Token EDICOM", pideOrg: true },
+  "Diverza":          { modo: "conector", labelKey: "Token API Diverza", pideOrg: false },
+  "Reachcore":        { modo: "conector", labelKey: "Token / Endpoint Reachcore", pideOrg: true }
+};
 
-      document.getElementById("configPacForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const payload = {
-          pac_proveedor: document.getElementById("cfgPacProv").value.trim(),
-          pac_url: document.getElementById("cfgPacUrl").value.trim()
-        };
-        const { error: errP } = await updateSeguroEmpresa(emp.id, payload);
-        if (errP) {
-          alert("Error al guardar PAC: " + errP.message);
-          return;
-        }
-        empresaActual = { ...empresaActual, ...payload };
-        alert("Configuración de PAC guardada.");
-      });
+const PAC_BRIDGE_URL = ""; // Pon aquí tu Edge Function / endpoint puente cuando la tengas
+
+function actualizarCamposPac() {
+  const pac = document.getElementById("cfgPacProv")?.value || "Facturapi";
+  const cfg = PAC_CONFIG[pac] || { modo: "userpass", labelUser: "Usuario API", labelPass: "Contraseña API" };
+
+  const bloqueKey = document.getElementById("bloqueApiKey");
+  const bloqueOrg = document.getElementById("bloqueOrgId");
+  const bloqueUserPass = document.getElementById("bloqueUserPass");
+  const lblKey = document.getElementById("lblPacApiKey");
+  const lblUser = document.getElementById("lblPacUser");
+  const lblPass = document.getElementById("lblPacPass");
+
+  if (cfg.modo === "userpass") {
+    if (bloqueKey) bloqueKey.style.display = "none";
+    if (bloqueOrg) bloqueOrg.style.display = "none";
+    if (bloqueUserPass) bloqueUserPass.style.display = "grid";
+    if (lblUser) lblUser.textContent = cfg.labelUser || "Usuario API";
+    if (lblPass) lblPass.textContent = cfg.labelPass || "Contraseña API";
+  } else {
+    if (bloqueKey) bloqueKey.style.display = "block";
+    if (bloqueOrg) bloqueOrg.style.display = cfg.pideOrg ? "block" : "none";
+    if (bloqueUserPass) bloqueUserPass.style.display = "none";
+    if (lblKey) lblKey.textContent = cfg.labelKey || "API Key / Token";
+  }
+}
+
+const selectPacEl = document.getElementById("cfgPacProv");
+if (selectPacEl) {
+  if (typeof emp !== "undefined" && emp?.pac_proveedor) {
+    selectPacEl.value = emp.pac_proveedor;
+  }
+  actualizarCamposPac();
+  selectPacEl.addEventListener("change", actualizarCamposPac);
+}
+
+document.getElementById("configPacForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const statusEl = document.getElementById("estadoConexionPacMsg");
+  const pacProveedor = document.getElementById("cfgPacProv").value.trim();
+  const pacUrl = document.getElementById("cfgPacUrl").value.trim();
+  const ambiente = document.getElementById("cfgPacAmbiente")?.value || "sandbox";
+  const apiKey = document.getElementById("cfgPacApiKey")?.value.trim() || "";
+  const usuarioApi = document.getElementById("cfgPacUser")?.value.trim() || "";
+  const passwordApi = document.getElementById("cfgPacPass")?.value || "";
+  const cerFile = document.getElementById("csdCerFile")?.files?.[0] || null;
+  const keyFile = document.getElementById("csdKeyFile")?.files?.[0] || null;
+  const keyPassword = document.getElementById("csdKeyPassword")?.value || "";
+
+  // 1. Guardar solo metadatos no sensibles en Supabase
+  const payload = {
+    pac_proveedor: pacProveedor,
+    pac_url: pacUrl
+  };
+  const { error: errP } = await updateSeguroEmpresa(emp.id, payload);
+  if (errP) {
+    alert("Error al guardar PAC: " + errP.message);
+    return;
+  }
+
+  // 2. Si hay credenciales o CSD, reenviar directo al puente (sin guardarlos en Supabase)
+  const tieneCredenciales = Boolean(apiKey || usuarioApi || passwordApi || cerFile || keyFile || keyPassword);
+  if (tieneCredenciales) {
+    if (!PAC_BRIDGE_URL) {
+      if (statusEl) {
+        statusEl.textContent = "PAC guardado. Falta configurar PAC_BRIDGE_URL para enviar API Key / CSD directo sin guardar secretos.";
+      }
+      alert("PAC guardado. Conecta tu Edge Function puente para enlazar API Key / CSD.");
+      return;
     }
+
+    const fd = new FormData();
+    fd.append("empresa_id", String(emp.id || ""));
+    fd.append("proveedor_pac", pacProveedor);
+    fd.append("ambiente", ambiente);
+    fd.append("pac_url", pacUrl);
+    if (apiKey) fd.append("api_key", apiKey);
+    if (usuarioApi) fd.append("usuario_api", usuarioApi);
+    if (passwordApi) fd.append("password_api", passwordApi);
+    if (cerFile) fd.append("cer_file", cerFile);
+    if (keyFile) fd.append("key_file", keyFile);
+    if (keyPassword) fd.append("key_password", keyPassword);
+
+    const res = await fetch(PAC_BRIDGE_URL, { method: "POST", body: fd });
+    ["cfgPacApiKey", "cfgPacPass", "csdCerFile", "csdKeyFile", "csdKeyPassword"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = "PAC guardado, pero falló el envío directo al proveedor.";
+      alert("PAC guardado, pero falló el enlace directo con el proveedor.");
+      return;
+    }
+    if (statusEl) statusEl.textContent = "PAC guardado y enlazado vía puente directo (sin guardar contraseñas ni CSD).";
+    alert("PAC guardado y enlazado.");
+    return;
+  }
+
+  if (statusEl) statusEl.textContent = "PAC guardado.";
+  alert("PAC guardado.");
+});
   </script>
-</body>
+ </body>
 </html>
