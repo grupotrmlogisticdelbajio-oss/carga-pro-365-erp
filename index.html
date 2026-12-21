@@ -3813,20 +3813,47 @@ document.addEventListener("click", async (ev) => {
     }
   }
 
-  document.addEventListener("click", async (ev) => {
-    if (ev.target.closest("#btnGuardarBorradorCP")) {
-      await guardarCartaPorte("borrador");
-    } else if (ev.target.closest("#btnValidarCP")) {
-      await guardarCartaPorte("validado");
-    }
-    setTimeout(sincronizarVisibilidadCP, 60);
-  });
+ document.addEventListener("click", async (ev) => {
+  if (ev.target.closest("#btnGuardarBorradorCP")) {
+    await guardarCartaPorte("borrador");
+  } else if (ev.target.closest("#btnValidarCP")) {
+    await guardarCartaPorte("validado");
+  }
+  if (ev.target.closest("[data-vista], .nav-item, .menu-item, #cartaPorteForm")) {
+    setTimeout(() => {
+      if (typeof sincronizarVisibilidadCP === "function") sincronizarVisibilidadCP();
+    }, 120);
+  }
+});
 
-  window.addEventListener("DOMContentLoaded", () => {
-    sincronizarVisibilidadCP();
-    const observer = new MutationObserver(() => sincronizarVisibilidadCP());
-    observer.observe(document.body, { childList: true, subtree: true });
-  });
+window.addEventListener("DOMContentLoaded", () => {
+  let cpTimer = null;
+  let cpSyncing = false;
+  const runSync = () => {
+    if (cpSyncing) return;
+    clearTimeout(cpTimer);
+    cpTimer = setTimeout(() => {
+      cpSyncing = true;
+      try {
+        if (typeof sincronizarVisibilidadCP === "function") sincronizarVisibilidadCP();
+      } finally {
+        setTimeout(() => { cpSyncing = false; }, 250);
+      }
+    }, 150);
+  };
+  runSync();
+  const host = document.getElementById("cartaPorteForm")?.parentElement || document.querySelector("main");
+  if (host) {
+    const observer = new MutationObserver((muts) => {
+      const interno = muts.every((m) => {
+        const el = m.target instanceof Element ? m.target : m.target?.parentElement;
+        return el && (el.id === "cpBorradorStyle" || el.closest("#cpBorradorPanel"));
+      });
+      if (!interno) runSync();
+    });
+    observer.observe(host, { childList: true, subtree: false });
+  }
+});
 })();
 </script>
  </body>
