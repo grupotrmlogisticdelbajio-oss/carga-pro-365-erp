@@ -3374,6 +3374,7 @@ function obtenerCodigoProdSat(selectId = "claveProdSat") {
 
   <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top: 12px;">
     <button type="submit" class="btn btn-secondary">Enlazar / Guardar PAC</button>
+    <button type="button" id="btnBorrarPac" class="btn">Borrar PAC</button>
     <a href="${STREAMLIT_APP_URL}" target="_blank" rel="noopener noreferrer" class="btn">Abrir Panel Streamlit</a>
   </div>
   <p id="estadoConexionPacMsg" style="margin-top:8px; font-size:0.9rem;"></p>
@@ -3475,7 +3476,48 @@ document.addEventListener("submit", async (e) => {
       pac_ambiente: ambiente,
       pac_url: pacUrl
     });
+const btnBorrarPac = document.getElementById("btnBorrarPac");
+if (btnBorrarPac) {
+  btnBorrarPac.addEventListener("click", async () => {
+    const statusBorrarEl = document.getElementById("estadoConexionPacMsg");
+    if (statusBorrarEl) statusBorrarEl.textContent = "Borrando PAC...";
 
+    try {
+      const empresaTarget = (typeof emp !== "undefined" && emp) ? emp : empresaActual;
+      if (!empresaTarget?.id) {
+        throw new Error("No se encontró el ID de la empresa activa.");
+      }
+
+      const { error: errBorrar } = await updateSeguroEmpresa(empresaTarget.id, {
+        pac_proveedor: null,
+        pac_ambiente: null,
+        pac_url: null
+      });
+
+      if (errBorrar) throw errBorrar;
+
+      const provEl = document.getElementById("cfgPacProv");
+      const ambEl = document.getElementById("cfgPacAmb");
+      const urlEl = document.getElementById("cfgPacUrl");
+      const keyEl = document.getElementById("cfgPacApiKey");
+      const userEl = document.getElementById("cfgPacUser");
+      const passEl = document.getElementById("cfgPacPass");
+
+      if (provEl) provEl.value = "Facturapi";
+      if (ambEl) ambEl.value = "sandbox";
+      if (urlEl) urlEl.value = "";
+      if (keyEl) keyEl.value = "";
+      if (userEl) userEl.value = "";
+      if (passEl) passEl.value = "";
+
+      if (statusBorrarEl) statusBorrarEl.textContent = "PAC borrado.";
+    } catch (err) {
+      if (statusBorrarEl) {
+        statusBorrarEl.textContent = `Error al borrar PAC: ${err?.message || err}`;
+      }
+    }
+  });
+}
     if (errP) {
       if (statusEl) statusEl.textContent = "Error al guardar PAC: " + errP.message;
       alert("Error al guardar PAC: " + errP.message);
