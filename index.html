@@ -830,14 +830,17 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       return res;
     }
 
-    async function updateSeguroEmpresa(id, payload) {
-      let res = await db.from("empresas").update(payload).eq("id", id);
-      if (res.error) {
-        const fallback = {};
-        const permitidas = [
-          "nombre_comercial", "razon_social", "rfc_emisor", "cp_expedicion",
-          "regimen_fiscal", "pac_proveedor", "pac_api_key", "pac_usuario", "pac_password"
-        ];
+   async function updateSeguroEmpresa(id, payload) {
+  const permitidas = [
+    "nombre_comercial", "razon_social", "rfc_emisor", "cp_expedicion",
+    "regimen_fiscal", "pac_proveedor", "pac_api_key", "pac_usuario", "pac_password"
+  ];
+  const limpio = {};
+  for (const k of permitidas) {
+    if (payload && payload[k] !== undefined) limpio[k] = payload[k];
+  }
+  return await db.from("empresas").update(limpio).eq("id", id);
+}
         for (const k of permitidas) {
           if (payload[k] !== undefined) fallback[k] = payload[k];
         }
