@@ -3403,46 +3403,44 @@ function obtenerCodigoProdSat(selectId = "claveProdSat") {
           `${empresaActual.nombre_comercial || empresaActual.nombre || "Empresa"} · ${empresaActual.plan || "Plan"}`;
         alert("Datos fiscales guardados.");
       });
-       const PAC_CONFIG = {
-  "Facturapi":        { modo: "apikey",   labelKey: "API Key de Facturapi (sk_test_ / sk_live_)", pideOrg: true },
-  "SW SmarterWeb":    { modo: "apikey",   labelKey: "Token API SW SmarterWeb", pideOrg: false },
-  "Facturador.com":   { modo: "apikey",   labelKey: "API Key / Token", pideOrg: false },
-  "Alegra":           { modo: "apikey",   labelKey: "Token API Alegra", pideOrg: false },
-  "Bind ERP":         { modo: "apikey",   labelKey: "API Key Bind ERP", pideOrg: false },
-  "CONTPAQi":         { modo: "conector", labelKey: "Token / URL del Conector CONTPAQi", pideOrg: true },
-  "Aspel":            { modo: "conector", labelKey: "Token / URL del Conector Siigo Aspel", pideOrg: true },
-  "EDICOM":           { modo: "conector", labelKey: "Endpoint / Token EDICOM", pideOrg: true },
-  "Diverza":          { modo: "conector", labelKey: "Token API Diverza", pideOrg: false },
-  "Reachcore":        { modo: "conector", labelKey: "Token / Endpoint Reachcore", pideOrg: true }
-};
-
+      
 const PAC_BRIDGE_URL = ""; // Pon aquí tu Edge Function / endpoint puente cuando la tengas
 
-function actualizarCamposPac() {
+const PAC_APIKEY_SET = new Set([
+  "Facturapi", "SW SmarterWeb", "Facturador.com", "Alegra", "Bind ERP",
+  "CONTPAQi", "Aspel", "EDICOM", "Diverza", "Reachcore"
+]);
+
+const PAC_ORG_SET = new Set([
+  "Facturapi", "CONTPAQi", "Aspel", "EDICOM", "Reachcore"
+]);
+
+window.actualizarCamposPac = function actualizarCamposPac() {
   const pac = document.getElementById("cfgPacProv")?.value || "Facturapi";
-  const cfg = PAC_CONFIG[pac] || { modo: "userpass", labelUser: "Usuario API", labelPass: "Contraseña API" };
+  const esApiKey = PAC_APIKEY_SET.has(pac);
 
   const bloqueKey = document.getElementById("bloqueApiKey");
   const bloqueOrg = document.getElementById("bloqueOrgId");
   const bloqueUserPass = document.getElementById("bloqueUserPass");
   const lblKey = document.getElementById("lblPacApiKey");
-  const lblUser = document.getElementById("lblPacUser");
-  const lblPass = document.getElementById("lblPacPass");
 
-  if (cfg.modo === "userpass") {
-    if (bloqueKey) bloqueKey.style.display = "none";
-    if (bloqueOrg) bloqueOrg.style.display = "none";
-    if (bloqueUserPass) bloqueUserPass.style.display = "grid";
-    if (lblUser) lblUser.textContent = cfg.labelUser || "Usuario API";
-    if (lblPass) lblPass.textContent = cfg.labelPass || "Contraseña API";
-  } else {
-    if (bloqueKey) bloqueKey.style.display = "block";
-    if (bloqueOrg) bloqueOrg.style.display = cfg.pideOrg ? "block" : "none";
-    if (bloqueUserPass) bloqueUserPass.style.display = "none";
-    if (lblKey) lblKey.textContent = cfg.labelKey || "API Key / Token";
-  }
+  if (bloqueKey) bloqueKey.style.display = esApiKey ? "block" : "none";
+  if (bloqueOrg) bloqueOrg.style.display = (esApiKey && PAC_ORG_SET.has(pac)) ? "block" : "none";
+  if (bloqueUserPass) bloqueUserPass.style.display = esApiKey ? "none" : "grid";
+  if (lblKey && esApiKey) lblKey.textContent = `API Key / Token de ${pac}`;
+};
+
+if (!window.__pacDelegationBound) {
+  window.__pacDelegationBound = true;
+  document.addEventListener("change", (e) => {
+    if (e.target && e.target.id === "cfgPacProv") {
+      window.actualizarCamposPac();
+    }
+  });
+  document.addEventListener("DOMContentLoaded", () => {
+    window.actualizarCamposPac();
+  });
 }
-
 const selectPacEl = document.getElementById("cfgPacProv");
 if (selectPacEl) {
   if (typeof emp !== "undefined" && emp?.pac_proveedor) {
