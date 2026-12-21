@@ -832,7 +832,8 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   async function updateSeguroEmpresa(id, payload) {
   const permitidas = [
     "nombre_comercial", "razon_social", "rfc_emisor", "cp_expedicion",
-    "regimen_fiscal", "pac_proveedor", "pac_api_key", "pac_usuario", "pac_password"
+    "regimen_fiscal", "pac_proveedor", "pac_api_key", "pac_usuario", "pac_password",
+    "pac_usuario", "pac_password", "pac_ambiente", "pac_url"
   ];
   const limpio = {};
   if (payload && typeof payload === "object") {
