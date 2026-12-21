@@ -3630,7 +3630,21 @@ document.addEventListener("click", async (ev) => {
 const estiloCP = document.createElement("style");
 estiloCP.id = "cpBorradorStyle";
 estiloCP.textContent = `
-  #cpBorradorPanel {
+  #cpBorradorPanel,
+  #cpBorradorPanel * {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+  #cpBorradorPanel > div {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important;
+    gap: 8px !important;
+  }
+  #cpBorradorPanel input,
+  #cpBorradorPanel select {
+    width: 100%;
+    text-overflow: ellipsis;
+  }
     margin-top: 16px;
     padding: 16px;
     border-radius: 12px;
