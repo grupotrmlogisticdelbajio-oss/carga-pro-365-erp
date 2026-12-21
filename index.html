@@ -3593,52 +3593,28 @@ document.addEventListener("click", async (ev) => {
     };
   }
 
-  function asegurarContenedorBorradorCP() {
-    let box = document.getElementById("cpBorradorPanel");
-    if (box) return box;
+ function esVistaCartaPorteActiva() {
+    const textoVisible = (document.body.innerText || "").toLowerCase();
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3, [data-view], .active"));
+    const coincideHeading = headings.some((el) =>
+      /carta porte/i.test((el.textContent || "").trim())
+    );
+    const navActiva = Array.from(document.querySelectorAll("nav a, nav button, aside a, aside button, .nav-item.active, .active"))
+      .some((el) => /carta porte/i.test((el.textContent || "").trim()));
 
-    const ancla =
+    return Boolean(
       document.getElementById("btnCalcularPreFactura") ||
-      document.querySelector("#seccion-carta-porte, #cartaPorteView, main") ||
-      document.body;
+      document.querySelector("#seccion-carta-porte, #cartaPorteView") ||
+      coincideHeading ||
+      navActiva ||
+      (textoVisible.includes("carta porte 3.1") && !textoVisible.includes("panel principal"))
+    );
+  }
 
-    box = document.createElement("div");
-    box.id = "cpBorradorPanel";
-    box.style.marginTop = "16px";
-    box.style.padding = "14px";
-    box.style.border = "1px solid rgba(255,255,255,0.15)";
-    box.style.borderRadius = "10px";
-    box.innerHTML = `
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;">
-        <input id="cpRfcEmisor" placeholder="RFC Emisor" />
-        <input id="cpCpExp" placeholder="CP Expedición (Origen)" />
-        <input id="cpRfcRec" placeholder="RFC Receptor" />
-        <input id="cpCpRec" placeholder="CP Receptor (Destino)" />
-        <input id="cpDistKm" type="number" step="0.1" placeholder="Distancia (km)" />
-        <input id="cpPesoKg" type="number" step="0.1" placeholder="Peso (kg)" />
-        <input id="cpPermSct" placeholder="PermSCT (ej. TPAF01)" />
-        <input id="cpNumPerm" placeholder="NumPermisoSCT" />
-        <input id="cpConfigVeh" placeholder="ConfigVehicular (ej. C2)" />
-        <input id="cpPlacaVm" placeholder="PlacaVM" />
-        <input id="cpAnioVm" type="number" placeholder="Año modelo (ej. 2022)" />
-        <input id="cpAsegura" placeholder="AseguraRespCivil" />
-        <input id="cpPoliza" placeholder="PolizaRespCivil" />
-        <input id="cpSubtotal" type="number" step="0.01" placeholder="Subtotal flete" />
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="btnGuardarBorradorCP">Guardar Borrador CP 3.1</button>
-        <button type="button" id="btnValidarCP">Validar para Timbrar</button>
-      </div>
-      <p id="cpEstadoMsg" style="margin-top:8px;"></p>
-      <pre id="cpPayloadPreview" style="max-height:220px;overflow:auto;font-size:12px;"></pre>
-    `;
-
-    if (ancla === document.body) {
-      document.body.appendChild(box);
-    } else {
-      ancla.insertAdjacentElement("afterend", box);
-    }
-    return box;
+  function sincronizarVisibilidadCP() {
+    const box = asegurarContenedorBorradorCP();
+    const visible = esVistaCartaPorteActiva();
+    box.style.display = visible ? "block" : "none";
   }
 
   async function guardarCartaPorte(estatusDestino) {
@@ -3729,7 +3705,14 @@ document.addEventListener("click", async (ev) => {
     }
   });
 
-  window.addEventListener("DOMContentLoaded", asegurarContenedorBorradorCP);
+  window.addEventListener("DOMContentLoaded", () => {
+    sincronizarVisibilidadCP();
+    const observer = new MutationObserver(() => sincronizarVisibilidadCP());
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  document.addEventListener("click", () => {
+    setTimeout(sincronizarVisibilidadCP, 60);
+  });
 })();
 </script> 
  </body>
