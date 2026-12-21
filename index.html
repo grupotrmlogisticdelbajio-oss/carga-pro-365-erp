@@ -3476,7 +3476,7 @@ document.addEventListener("submit", async (e) => {
       pac_ambiente: ambiente,
       pac_url: pacUrl
     });
-document.addEventListener("click", async (ev) => {
+    document.addEventListener("click", async (ev) => {
   const btn = ev.target.closest("#btnBorrarPac");
   if (!btn) return;
 
@@ -3494,7 +3494,6 @@ document.addEventListener("click", async (ev) => {
       pac_ambiente: null,
       pac_url: null
     });
-
     if (errBorrar) throw errBorrar;
 
     ["cfgPacUrl", "cfgPacApiKey", "cfgPacUser", "cfgPacPass"].forEach((id) => {
@@ -3508,12 +3507,12 @@ document.addEventListener("click", async (ev) => {
     if (ambEl) ambEl.value = "sandbox";
 
     if (statusBorrarEl) statusBorrarEl.textContent = "PAC borrado.";
- } catch (err) {
-     if (statusBorrarEl) {
-       statusBorrarEl.textContent = `Error al borrar PAC: ${err?.message || err}`;
-     }
-   }
- });
+  } catch (err) {
+    if (statusBorrarEl) {
+      statusBorrarEl.textContent = `Error al borrar PAC: ${err?.message || err}`;
+    }
+  }
+});
   </script>
  </body>
 </html>
