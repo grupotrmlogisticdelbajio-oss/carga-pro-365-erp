@@ -3646,14 +3646,11 @@ document.addEventListener("click", async (ev) => {
     if (btnCalc && btnCalc.offsetParent !== null) return true;
     return false;
   }
-
-    return Boolean(
-      document.getElementById("btnCalcularPreFactura") ||
-      document.querySelector("#seccion-carta-porte, #cartaPorteView") ||
-      navActiva ||
-      texto.includes("resumen fiscal y carta porte 3.1")
-    );
-  }
+(() => {
+  const btn = Array.from(document.querySelectorAll("button")).find(el => /calcular pre-factura/i.test(el.textContent || ""));
+  const cont = btn?.closest("section, article, main, [id], [class*='card'], [class*='view'], [class*='panel']");
+  console.log({ btnText: btn?.textContent?.trim(), contId: cont?.id, contClass: cont?.className });
+})();
 
   function sincronizarVisibilidadCP() {
     const box = asegurarContenedorBorradorCP();
