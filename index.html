@@ -3587,116 +3587,127 @@ document.addEventListener("click", async (ev) => {
     };
   }
 
-  function asegurarContenedorBorradorCP() {
-    let box = document.getElementById("cpBorradorPanel");
-    if (box) return box;
+ function asegurarContenedorBorradorCP() {
+  let estilo = document.getElementById("cpBorradorStyle");
+  if (!estilo) {
+    estilo = document.createElement("style");
+    estilo.id = "cpBorradorStyle";
+    document.head.appendChild(estilo);
+  }
+  estilo.textContent = `
+    #cpBorradorPanel, #cpBorradorPanel * {
+      box-sizing: border-box !important;
+      min-width: 0 !important;
+    }
+    #cpBorradorPanel {
+      display: none;
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 16px 0 0 0 !important;
+      padding: 16px !important;
+      border-radius: 12px !important;
+      background: rgba(15, 23, 42, 0.92) !important;
+      border: 1px solid rgba(56, 189, 248, 0.45) !important;
+      overflow: hidden !important;
+    }
+    #cpBorradorPanel .cp-grid {
+      display: grid !important;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important;
+      gap: 10px !important;
+      width: 100% !important;
+    }
+    #cpBorradorPanel input,
+    #cpBorradorPanel select {
+      width: 100% !important;
+      background: #1e3a8a !important;
+      color: #f8fafc !important;
+      border: 1px solid #3b82f6 !important;
+      border-radius: 8px !important;
+      padding: 9px 12px !important;
+      font-size: 13px !important;
+      outline: none !important;
+    }
+    #cpBorradorPanel input::placeholder {
+      color: #bfdbfe !important;
+      opacity: 1 !important;
+    }
+    #cpBorradorPanel .cp-actions {
+      display: flex !important;
+      gap: 10px !important;
+      flex-wrap: wrap !important;
+      margin-top: 12px !important;
+    }
+    #cpBorradorPanel button {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      border: 1px solid #60a5fa !important;
+      border-radius: 8px !important;
+      padding: 10px 16px !important;
+      font-weight: 600 !important;
+      cursor: pointer !important;
+    }
+    #cpBorradorPanel #btnValidarCP {
+      background: #0284c7 !important;
+    }
+    #cpBorradorPanel #cpPayloadPreview {
+      width: 100% !important;
+      max-height: 220px !important;
+      overflow: auto !important;
+      background: #091526 !important;
+      color: #93c5fd !important;
+      padding: 10px !important;
+      border-radius: 8px !important;
+      margin-top: 10px !important;
+    }
+  `;
 
-  const ancla =
-      document.getElementById("cartaPorteForm") ||
-      document.getElementById("btnCalcularPreFactura") ||
-      document.querySelector("#seccion-carta-porte, #cartaPorteView, main") ||
-      document.body;
-
+  let box = document.getElementById("cpBorradorPanel");
+  if (!box) {
     box = document.createElement("div");
     box.id = "cpBorradorPanel";
-    box.style.marginTop = "16px";
-    box.style.padding = "14px";
-    box.style.borderRadius = "10px";
-    box.style.display = "none";
     box.innerHTML = `
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;">
+      <div class="cp-grid">
         <input id="cpRfcEmisor" placeholder="RFC Emisor" />
-        <input id="cpCpExp" placeholder="CP Expedición (Origen)" />
+        <input id="cpCpExp" placeholder="CP Origen" />
         <input id="cpRfcRec" placeholder="RFC Receptor" />
-        <input id="cpCpRec" placeholder="CP Receptor (Destino)" />
+        <input id="cpCpRec" placeholder="CP Destino" />
         <input id="cpDistKm" type="number" step="0.1" placeholder="Distancia (km)" />
         <input id="cpPesoKg" type="number" step="0.1" placeholder="Peso (kg)" />
-        <input id="cpPermSct" placeholder="PermSCT (ej. TPAF01)" />
-        <input id="cpNumPerm" placeholder="NumPermisoSCT" />
-        <input id="cpConfigVeh" placeholder="ConfigVehicular (ej. C2)" />
-        <input id="cpPlacaVm" placeholder="PlacaVM" />
-        <input id="cpAnioVm" type="number" placeholder="Año modelo (ej. 2022)" />
-        <input id="cpAsegura" placeholder="AseguraRespCivil" />
-        <input id="cpPoliza" placeholder="PolizaRespCivil" />
+        <input id="cpPermSct" placeholder="Permiso SCT" />
+        <input id="cpNumPerm" placeholder="No. Permiso SCT" />
+        <input id="cpConfigVeh" placeholder="Config. Vehicular" />
+        <input id="cpPlacaVm" placeholder="Placa VM" />
+        <input id="cpAnioVm" type="number" placeholder="Año modelo" />
+        <input id="cpAsegura" placeholder="Aseguradora" />
+        <input id="cpPoliza" placeholder="Póliza Resp. Civil" />
         <input id="cpSubtotal" type="number" step="0.01" placeholder="Subtotal flete" />
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="cp-actions">
         <button type="button" id="btnGuardarBorradorCP">Guardar Borrador CP 3.1</button>
         <button type="button" id="btnValidarCP">Validar para Timbrar</button>
       </div>
-      <p id="cpEstadoMsg" style="margin-top:8px;"></p>
-      <pre id="cpPayloadPreview" style="max-height:220px;overflow:auto;font-size:12px;"></pre>
+      <p id="cpEstadoMsg" style="margin-top:8px;color:#e0f2fe;"></p>
+      <pre id="cpPayloadPreview"></pre>
     `;
-const estiloCP = document.createElement("style");
-estiloCP.id = "cpBorradorStyle";
-estiloCP.textContent = `
-  #cpBorradorPanel,
-  #cpBorradorPanel * {
-    box-sizing: border-box;
-    min-width: 0;
-    max-width: 100%;
   }
-  #cpBorradorPanel > div {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important;
-    gap: 8px !important;
-  }
-  #cpBorradorPanel input,
-  #cpBorradorPanel select {
-    width: 100%;
-    text-overflow: ellipsis;
-  }
-    margin-top: 16px;
-    padding: 16px;
-    border-radius: 12px;
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-  }
-  #cpBorradorPanel input,
-  #cpBorradorPanel select {
-    background: #1e293b !important;
-    color: #f8fafc !important;
-    border: 1px solid #334155 !important;
-    border-radius: 8px;
-    padding: 9px 12px;
-    font-size: 14px;
-    outline: none;
-  }
-  #cpBorradorPanel input:focus {
-    border-color: #3b82f6 !important;
-    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
-  }
-  #cpBorradorPanel button {
-    background: #2563eb !important;
-    color: #ffffff !important;
-    border: none !important;
-    border-radius: 8px;
-    padding: 10px 16px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-  #cpBorradorPanel button:hover {
-    background: #1d4ed8 !important;
-  }
-  #cpBorradorPanel #btnValidarCP {
-    background: #0284c7 !important;
-  }
-  #cpBorradorPanel #btnValidarCP:hover {
-    background: #0369a1 !important;
-  }
-`;
-if (!document.getElementById("cpBorradorStyle")) {
-  document.head.appendChild(estiloCP);
-}
-if (ancla.id === "cartaPorteForm") {
+
+  const ancla =
+    document.getElementById("cartaPorteForm") ||
+    document.querySelector("#seccion-carta-porte, #cartaPorteView, main") ||
+    document.body;
+
+  if (box.parentElement !== ancla) {
+    if (ancla.id === "cartaPorteForm") {
       ancla.appendChild(box);
     } else if (ancla === document.body) {
       document.body.appendChild(box);
     } else {
       ancla.insertAdjacentElement("afterend", box);
     }
-    return box;
   }
+
+  return box;
+}
 
   function esVistaCartaPorteActiva() {
     const formCP = document.getElementById("cartaPorteForm");
