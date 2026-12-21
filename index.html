@@ -3449,7 +3449,8 @@ if (selectPacEl) {
   actualizarCamposPac();
   selectPacEl.addEventListener("change", actualizarCamposPac);
 }
-document.getElementById("configPacForm").addEventListener("submit", async (e) => {
+const configPacForm = document.getElementById("configPacForm");
+if (configPacForm) configPacForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const statusEl = document.getElementById("estadoConexionPacMsg");
   const proveedor = document.getElementById("cfgPacProv")?.value || "Facturapi";
