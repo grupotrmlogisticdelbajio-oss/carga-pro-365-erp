@@ -3591,7 +3591,8 @@ document.addEventListener("click", async (ev) => {
     let box = document.getElementById("cpBorradorPanel");
     if (box) return box;
 
-    const ancla =
+  const ancla =
+      document.getElementById("cartaPorteForm") ||
       document.getElementById("btnCalcularPreFactura") ||
       document.querySelector("#seccion-carta-porte, #cartaPorteView, main") ||
       document.body;
@@ -3628,22 +3629,34 @@ document.addEventListener("click", async (ev) => {
       <pre id="cpPayloadPreview" style="max-height:220px;overflow:auto;font-size:12px;"></pre>
     `;
 
-    if (ancla === document.body) {
+  if (ancla.id === "cartaPorteForm") {
+      ancla.appendChild(box);
+    } else if (ancla === document.body) {
       document.body.appendChild(box);
     } else {
+      ancla.insertAdjacentElement("afterend", box);
+    }
+
+    return box;
+  }
       ancla.insertAdjacentElement("afterend", box);
     }
     return box;
   }
 
   function esVistaCartaPorteActiva() {
+    const formCP = document.getElementById("cartaPorteForm");
+    if (formCP) {
+      const style = window.getComputedStyle(formCP);
+      if (style.display !== "none" && style.visibility !== "hidden" && formCP.offsetParent !== null) {
+        return true;
+      }
+    }
     const seccion = document.querySelector("#seccion-carta-porte, #cartaPorteView");
     if (seccion) {
       const style = window.getComputedStyle(seccion);
       if (style.display !== "none" && style.visibility !== "hidden") return true;
     }
-    const btnCalc = document.getElementById("btnCalcularPreFactura");
-    if (btnCalc && btnCalc.offsetParent !== null) return true;
     return false;
   }
 (() => {
