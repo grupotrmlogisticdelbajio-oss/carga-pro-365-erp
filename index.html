@@ -3288,21 +3288,98 @@ function obtenerCodigoProdSat(selectId = "claveProdSat") {
             <div class="summary-line"><span>Plan actual</span><strong>${emp.plan || "Económico"}</strong></div>
             <div class="summary-line"><span>ID Empresa</span><strong>${emp.id || ""}</strong></div>
             <div class="summary-line"><span>Vigencia / Corte</span><strong>${emp.fecha_vencimiento || "Activa"}</strong></div>
+          <form id="configPacForm" style="margin-top: 14px;">
+  <div class="field">
+    <label for="cfgPacProv">Proveedor PAC / Sistema Fiscal</label>
+    <select id="cfgPacProv">
+      <optgroup label="APIs y Sistemas Comerciales">
+        <option value="Facturapi">Facturapi</option>
+        <option value="Facturama">Facturama</option>
+        <option value="CONTPAQi">CONTPAQi</option>
+        <option value="Aspel">Siigo Aspel</option>
+        <option value="Facturador.com">Facturador.com</option>
+        <option value="Alegra">Alegra</option>
+        <option value="Bind ERP">Bind ERP</option>
+      </optgroup>
+      <optgroup label="PACs Directos (SAT)">
+        <option value="Folios Digitales">Folios Digitales</option>
+        <option value="FINKOK">FINKOK</option>
+        <option value="SW SmarterWeb">SW SmarterWeb</option>
+        <option value="EDICOM">EDICOM</option>
+        <option value="Diverza">Diverza</option>
+        <option value="Solucion Factible">Solución Factible</option>
+        <option value="Prodigia">Prodigia</option>
+        <option value="Quadrum">Quadrum</option>
+        <option value="MYSuite">MYSuite</option>
+        <option value="Ekomercio">Ekomercio</option>
+        <option value="Formas Digitales">Formas Digitales</option>
+        <option value="Ateb">Ateb</option>
+        <option value="Sifei">Sifei</option>
+        <option value="Reachcore">Reachcore</option>
+        <option value="Expide Tu Factura">Expide Tu Factura</option>
+        <option value="Buzon E">Buzón E</option>
+        <option value="Comercio Digital">Comercio Digital</option>
+        <option value="MasFacturacion">MasFacturación</option>
+        <option value="Detecno">Detecno</option>
+        <option value="Interfactura">Interfactura</option>
+      </optgroup>
+    </select>
+  </div>
 
-            <form id="configPacForm" style="margin-top: 14px;">
-              <div class="field">
-                <label>Proveedor PAC / Sistema Fiscal</label>
-                <input id="cfgPacProv" type="text" value="${emp.pac_proveedor || "Facturapi"}" />
-              </div>
-              <div class="field">
-                <label>URL Endpoint / Conector API (Opcional)</label>
-                <input id="cfgPacUrl" type="text" value="${emp.pac_url || ""}" placeholder="https://..." />
-              </div>
-              <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <button type="submit" class="btn btn-secondary">Guardar PAC</button>
-                <a href="${STREAMLIT_APP_URL}" target="_blank" rel="noopener noreferrer" class="btn">Abrir Panel Streamlit</a>
-              </div>
-            </form>
+  <div class="field">
+    <label for="cfgPacAmbiente">Ambiente</label>
+    <select id="cfgPacAmbiente">
+      <option value="sandbox" selected>Pruebas (Sandbox)</option>
+      <option value="live">Producción (Live)</option>
+    </select>
+  </div>
+
+  <!-- Grupo 1 y 3: API Key / Token -->
+  <div class="field" id="bloqueApiKey">
+    <label id="lblPacApiKey" for="cfgPacApiKey">API Key de Facturapi (sk_test_ / sk_live_)</label>
+    <input id="cfgPacApiKey" type="password" autocomplete="off" placeholder="sk_test_... o sk_live_..." />
+  </div>
+
+  <!-- Grupo 2: Usuario + Contraseña API -->
+  <div id="bloqueUserPass" style="display:none; gap:10px;">
+    <div class="field">
+      <label id="lblPacUser" for="cfgPacUser">Usuario API</label>
+      <input id="cfgPacUser" type="text" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label id="lblPacPass" for="cfgPacPass">Contraseña API</label>
+      <input id="cfgPacPass" type="password" autocomplete="off" />
+    </div>
+  </div>
+
+  <div class="field" id="bloqueOrgId">
+    <label for="cfgPacUrl">URL Endpoint / Conector API / Org ID (Opcional)</label>
+    <input id="cfgPacUrl" type="text" value="${emp.pac_url || ""}" placeholder="org_... o https://..." />
+  </div>
+
+  <hr style="border-color: rgba(255,255,255,0.12); margin: 14px 0;" />
+
+  <div class="field">
+    <label for="csdCerFile">Certificado CSD (.cer) — Paso directo al PAC</label>
+    <input id="csdCerFile" type="file" accept=".cer" />
+  </div>
+
+  <div class="field">
+    <label for="csdKeyFile">Llave Privada CSD (.key) — Paso directo al PAC</label>
+    <input id="csdKeyFile" type="file" accept=".key" />
+  </div>
+
+  <div class="field">
+    <label for="csdKeyPassword">Contraseña de la Llave Privada (.key)</label>
+    <input id="csdKeyPassword" type="password" autocomplete="off" placeholder="No se guarda en FlotaPro" />
+  </div>
+
+  <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top: 12px;">
+    <button type="submit" class="btn btn-secondary">Enlazar / Guardar PAC</button>
+    <a href="${STREAMLIT_APP_URL}" target="_blank" rel="noopener noreferrer" class="btn">Abrir Panel Streamlit</a>
+  </div>
+  <p id="estadoConexionPacMsg" style="margin-top:8px; font-size:0.9rem;"></p>
+</form>
           </div>
         </div>
       `;
