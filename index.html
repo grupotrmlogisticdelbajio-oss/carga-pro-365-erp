@@ -3497,72 +3497,21 @@ document.addEventListener("click", async (ev) => {
 
     if (errBorrar) throw errBorrar;
 
+    ["cfgPacUrl", "cfgPacApiKey", "cfgPacUser", "cfgPacPass"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+
     const provEl = document.getElementById("cfgPacProv");
     const ambEl = document.getElementById("cfgPacAmb");
-    const urlEl = document.getElementById("cfgPacUrl");
-    const keyEl = document.getElementById("cfgPacApiKey");
-    const userEl = document.getElementById("cfgPacUser");
-    const passEl = document.getElementById("cfgPacPass");
-
     if (provEl) provEl.value = "Facturapi";
     if (ambEl) ambEl.value = "sandbox";
-    if (urlEl) urlEl.value = "";
-    if (keyEl) keyEl.value = "";
-    if (userEl) userEl.value = "";
-    if (passEl) passEl.value = "";
 
     if (statusBorrarEl) statusBorrarEl.textContent = "PAC borrado.";
   } catch (err) {
     if (statusBorrarEl) {
       statusBorrarEl.textContent = `Error al borrar PAC: ${err?.message || err}`;
     }
-  }
-});
-    if (errP) {
-      if (statusEl) statusEl.textContent = "Error al guardar PAC: " + errP.message;
-      alert("Error al guardar PAC: " + errP.message);
-      return;
-    }
-
-    empresaActual = { ...empresaActual, pac_proveedor: proveedor, pac_ambiente: ambiente, pac_url: pacUrl };
-
-    if (typeof PAC_BRIDGE_URL === "string" && PAC_BRIDGE_URL.trim()) {
-      const fd = new FormData();
-      fd.append("empresa_id", String(empresaObj.id));
-      fd.append("pac_proveedor", proveedor);
-      fd.append("ambiente", ambiente);
-      fd.append("pac_url", pacUrl);
-      if (apiKey) fd.append("api_key", apiKey);
-      if (usuarioApi) fd.append("usuario_api", usuarioApi);
-      if (passwordApi) fd.append("password_api", passwordApi);
-      if (cerFile) fd.append("cer_file", cerFile);
-      if (keyFile) fd.append("key_file", keyFile);
-      if (keyPassword) fd.append("key_password", keyPassword);
-
-      const res = await fetch(PAC_BRIDGE_URL, { method: "POST", body: fd });
-      ["cfgPacApiKey", "cfgPacPass", "csdCerFile", "csdKeyFile", "csdKeyPass"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.value = "";
-      });
-
-      if (!res.ok) {
-        if (statusEl) statusEl.textContent = "PAC guardado, pero falló el enlace directo con el proveedor.";
-        alert("PAC guardado, pero falló el enlace directo con el proveedor.");
-        return;
-      }
-
-      if (statusEl) statusEl.textContent = "PAC guardado y enlazado vía puente (sin guardar CSD).";
-      alert("PAC guardado y enlazado.");
-      return;
-    }
-
-    if (statusEl) statusEl.textContent = "PAC guardado.";
-    alert("PAC guardado.");
-  } catch (err) {
-    const msg = err?.message || String(err);
-    console.error("Error en configPacForm:", err);
-    if (statusEl) statusEl.textContent = "Error: " + msg;
-    alert("Error: " + msg);
   }
 });
   </script>
