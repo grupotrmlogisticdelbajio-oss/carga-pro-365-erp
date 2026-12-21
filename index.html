@@ -3842,16 +3842,21 @@ window.addEventListener("DOMContentLoaded", () => {
     }, 150);
   };
   runSync();
-  const host = document.getElementById("cartaPorteForm")?.parentElement || document.querySelector("main");
-  if (host) {
-    const observer = new MutationObserver((muts) => {
-      const interno = muts.every((m) => {
-        const el = m.target instanceof Element ? m.target : m.target?.parentElement;
-        return el && (el.id === "cpBorradorStyle" || el.closest("#cpBorradorPanel"));
-      });
-      if (!interno) runSync();
-    });
-    observer.observe(host, { childList: true, subtree: false });
+ document.addEventListener("click", async (ev) => {
+  if (ev.target.closest("#btnGuardarBorradorCP")) {
+    await guardarCartaPorte("borrador");
+  } else if (ev.target.closest("#btnValidarCP")) {
+    await guardarCartaPorte("validado");
+  }
+  const navBtn = ev.target.closest("[data-vista]");
+  if (navBtn) {
+    const esCP = navBtn.dataset.vista === "cartaporte";
+    setTimeout(() => {
+      if (typeof asegurarContenedorBorradorCP === "function") {
+        const box = asegurarContenedorBorradorCP();
+        if (box) box.style.display = esCP ? "block" : "none";
+      }
+    }, 120);
   }
 });
 })();
