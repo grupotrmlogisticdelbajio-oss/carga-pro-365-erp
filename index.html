@@ -3462,21 +3462,32 @@ document.addEventListener("submit", async (e) => {
     }
 
     const proveedor = document.getElementById("cfgPacProv")?.value || "Facturapi";
-    const ambiente = document.getElementById("cfgPacAmb")?.value || "sandbox";
+    const ambiente = (document.getElementById("cfgPacAmb") || document.getElementById("cfgPacAmbiente"))?.value || "sandbox";
     const pacUrl = document.getElementById("cfgPacUrl")?.value.trim() || "";
-    const apiKey = document.getElementById("cfgPacApiKey")?.value.trim() || "";
-    const usuarioApi = document.getElementById("cfgPacUser")?.value.trim() || "";
-    const passwordApi = document.getElementById("cfgPacPass")?.value || "";
-    const cerFile = document.getElementById("csdCerFile")?.files?.[0];
-    const keyFile = document.getElementById("csdKeyFile")?.files?.[0];
-    const keyPassword = document.getElementById("csdKeyPass")?.value || "";
 
     const { error: errP } = await updateSeguroEmpresa(empresaObj.id, {
       pac_proveedor: proveedor,
       pac_ambiente: ambiente,
       pac_url: pacUrl
     });
-    document.addEventListener("click", async (ev) => {
+    if (errP) throw errP;
+
+    empresaActual = {
+      ...empresaActual,
+      pac_proveedor: proveedor,
+      pac_ambiente: ambiente,
+      pac_url: pacUrl
+    };
+
+    if (statusEl) statusEl.textContent = "PAC guardado correctamente.";
+  } catch (err) {
+    if (statusEl) {
+      statusEl.textContent = `Error al guardar PAC: ${err?.message || err}`;
+    }
+  }
+});
+
+document.addEventListener("click", async (ev) => {
   const btn = ev.target.closest("#btnBorrarPac");
   if (!btn) return;
 
@@ -3496,15 +3507,25 @@ document.addEventListener("submit", async (e) => {
     });
     if (errBorrar) throw errBorrar;
 
-    ["cfgPacUrl", "cfgPacApiKey", "cfgPacUser", "cfgPacPass"].forEach((id) => {
+    empresaActual = {
+      ...empresaActual,
+      pac_proveedor: null,
+      pac_ambiente: null,
+      pac_url: null
+    };
+
+    ["cfgPacUrl", "cfgPacApiKey", "cfgPacUser", "cfgPacPass", "csdKeyPassword"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.value = "";
     });
 
     const provEl = document.getElementById("cfgPacProv");
-    const ambEl = document.getElementById("cfgPacAmb");
+    const ambEl = document.getElementById("cfgPacAmb") || document.getElementById("cfgPacAmbiente");
     if (provEl) provEl.value = "Facturapi";
     if (ambEl) ambEl.value = "sandbox";
+    if (typeof window.actualizarCamposPac === "function") {
+      window.actualizarCamposPac();
+    }
 
     if (statusBorrarEl) statusBorrarEl.textContent = "PAC borrado.";
   } catch (err) {
