@@ -3637,10 +3637,15 @@ document.addEventListener("click", async (ev) => {
   }
 
   function esVistaCartaPorteActiva() {
-    const texto = (document.body.innerText || "").toLowerCase();
-    const navActiva = Array.from(
-      document.querySelectorAll("nav a, nav button, aside a, aside button, .active, [aria-current='page']")
-    ).some((el) => /carta porte/i.test((el.textContent || "").trim()));
+    const seccion = document.querySelector("#seccion-carta-porte, #cartaPorteView");
+    if (seccion) {
+      const style = window.getComputedStyle(seccion);
+      if (style.display !== "none" && style.visibility !== "hidden") return true;
+    }
+    const btnCalc = document.getElementById("btnCalcularPreFactura");
+    if (btnCalc && btnCalc.offsetParent !== null) return true;
+    return false;
+  }
 
     return Boolean(
       document.getElementById("btnCalcularPreFactura") ||
