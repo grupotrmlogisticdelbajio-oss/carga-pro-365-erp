@@ -3629,16 +3629,11 @@ document.addEventListener("click", async (ev) => {
       <pre id="cpPayloadPreview" style="max-height:220px;overflow:auto;font-size:12px;"></pre>
     `;
 
-  if (ancla.id === "cartaPorteForm") {
+if (ancla.id === "cartaPorteForm") {
       ancla.appendChild(box);
     } else if (ancla === document.body) {
       document.body.appendChild(box);
     } else {
-      ancla.insertAdjacentElement("afterend", box);
-    }
-
-    return box;
-  }
       ancla.insertAdjacentElement("afterend", box);
     }
     return box;
